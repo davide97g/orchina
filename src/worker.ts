@@ -3,13 +3,13 @@
 // API-equivalent cost, and the agents at work, then posts one snapshot to every open view.
 import type { OrcaWorkerApi } from 'orca/worker'
 import './protocol'
-import { daily, heatmap, newState, projectRanking, restore, scan, serialize, sumBetween, type CostState } from './cost'
+import { daily, heatmap, liveSubagents, newState, projectRanking, restore, scan, serialize, sumBetween, type CostState } from './cost'
 import { loadCache, saveCache } from './cache'
 import { readLimits, type Limits } from './limits'
 import { clock, duration, ratio, usd, verdict, type AgentState, type FleetAgent, type Plans, type ReserveTask, type Snapshot } from './model'
 
 const DAY = 86_400_000
-const TICK = 60_000
+const TICK = 20_000 // sessions, subagents and cost; the limits are read once a minute
 
 function hash(s: string): number {
   let h = 2166136261
@@ -86,6 +86,9 @@ export default function activate(orca: OrcaWorkerApi): void {
             key,
             provider,
             name: `${w.project ?? w.name} · ${w.branch ?? w.name}`,
+            project: w.project ?? w.name,
+            title: a.title ? a.title.replace(/^[^\p{L}\p{N}]+/u, '').trim() || null : null,
+            subagents: [],
             state: a.state as AgentState,
             since: a.stateStartedAt,
             avatar: hash(key) % 6,
@@ -146,8 +149,9 @@ export default function activate(orca: OrcaWorkerApi): void {
   function withCost(list: FleetAgent[]): FleetAgent[] {
     return list.map((a) => {
       const st = a.sessionId ? cost.sessions.get(a.sessionId) : undefined
-      if (!st) return a
-      return { ...a, usd: st.usd, ctxPct: st.ctxWindow ? Math.min(1, st.ctx / st.ctxWindow) : null }
+      const subs = a.sessionId ? liveSubagents(cost, a.sessionId).map((x) => ({ id: x.id, description: x.description, type: x.type })) : []
+      if (!st) return { ...a, subagents: subs }
+      return { ...a, usd: st.usd, ctxPct: st.ctxWindow ? Math.min(1, st.ctx / st.ctxWindow) : null, title: st.title ?? a.title, subagents: subs }
     })
   }
 
@@ -175,6 +179,10 @@ export default function activate(orca: OrcaWorkerApi): void {
         cycle: money(sumBetween(cost, cycleStart, now)),
         last30: money(sumBetween(cost, now - 30 * DAY, now)),
         last7: money(sumBetween(cost, now - 7 * DAY, now)),
+        last30Tokens: (() => {
+          const b = sumBetween(cost, now - 30 * DAY, now)
+          return b.claudeTokens + b.codexTokens
+        })(),
         window5h: money(sumBetween(cost, w5 ? w5.resetsAt - w5.windowMinutes * 60_000 : now - 5 * 3_600_000, now)),
         window7d: money(sumBetween(cost, w7 ? w7.resetsAt - w7.windowMinutes * 60_000 : now - 7 * DAY, now)),
         today: money(sumBetween(cost, startOfToday(), now)),
@@ -207,7 +215,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   async function refresh(): Promise<Snapshot> {
     if (busy) return busy
     busy = (async () => {
-      await Promise.all([readPlans(), readWindows(), readFleet()])
+      const stale = !limits || Date.now() - limits.readAt > 55_000
+      await Promise.all([readPlans(), stale ? readWindows() : Promise.resolve(), readFleet()])
       // The first transcript scan takes ~30 s: post the windows first, the cost when it lands.
       const first = !costReady
       if (first) {

@@ -15,7 +15,10 @@ export interface FleetAgent {
   focusable: boolean // has a terminal Orca can show
   sessionId: string | null
   usd: number | null // API-equivalent cost of this session so far
-  ctxPct: number | null // 0..1 of the context window at the last turn // Orchina can end it: Claude or Codex, not waiting on a permission prompt
+  ctxPct: number | null // 0..1 of the context window at the last turn
+  title: string | null // the session's own title (Claude Code ai-title), else the terminal title
+  project: string
+  subagents: { id: string; description: string; type: string }[] // at work right now // Orchina can end it: Claude or Codex, not waiting on a permission prompt
 }
 
 export interface Money {
@@ -31,6 +34,7 @@ export interface CostView {
   cycle: Money // this billing cycle
   last30: Money
   last7: Money // the pace behind the 30-day estimate
+  last30Tokens: number
   window5h: Money
   window7d: Money
   today: Money

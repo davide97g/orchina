@@ -3,7 +3,7 @@
 import '../src/protocol'
 import { clock, duration, ratio, usd, verdict, type FleetAgent, type Snapshot, type Verdict } from '../src/model'
 import type { Window } from '../src/limits'
-import { accordion, EXTRA_CSS, renderInsights, renderReserve, shareCard } from './extras'
+import { accordion, EXTRA_CSS, NATIVE_CSS, renderInsights, renderReserve, shareCard } from './extras'
 
 type Mode = 'big' | 'compact'
 type Prov = 'claude' | 'codex'
@@ -74,6 +74,36 @@ body { background: var(--orca-background); color: var(--orca-foreground); font-f
 @keyframes breathe { 50% { transform: translate(-50%, -50%) scale(1.04, .97); } }
 .crew { position: absolute; width: 14%; pointer-events: auto; cursor: default; transform: translate(-50%, -50%); filter: drop-shadow(0 0 6px rgba(255,255,255,.16)) drop-shadow(0 4px 8px rgba(0,0,0,.3)); }
 .crew.blocked { filter: drop-shadow(0 0 10px #ff6b6b); }
+.crew.sess { width: 17%; cursor: pointer; z-index: 2; transition: transform .15s; }
+.crew.sess:hover, .crew.sess:focus-visible { transform: translate(-50%, -50%) scale(1.12); outline: none; }
+.crew.sub { width: 7.5%; z-index: 3; pointer-events: auto; }
+.crew.stale { opacity: .45; filter: grayscale(.6); }
+.compact .crew.sess { width: 22%; }
+.compact .crew.sub { width: 11%; }
+.tip { position: absolute; z-index: 5; transform: translateX(-50%); min-width: 160px; max-width: 240px; display: grid; gap: 2px; padding: 8px 10px; border-radius: calc(var(--orca-radius, 10px) - 2px); background: var(--orca-popover); color: var(--orca-popover-foreground); border: 1px solid var(--orca-border); box-shadow: 0 8px 24px rgba(0,0,0,.35); font-size: 12px; pointer-events: none; }
+.tip b { font-weight: 600; }
+.tip .hint { font-size: 11px; color: var(--orca-muted-foreground); font-style: italic; }
+.prov { justify-self: stretch; justify-content: center; position: relative; }
+.exp { position: absolute; right: 0; top: 50%; transform: translateY(-50%); display: inline-flex; padding: 4px; color: var(--orca-muted-foreground); background: transparent; border-color: transparent; }
+.exp:hover, .exp:focus-visible { color: var(--orca-foreground); background: var(--orca-accent); }
+.exp svg { width: 13px; height: 13px; }
+.tip[hidden] { display: none; }
+.dial.expanded { grid-column: 1 / -1; }
+.dial.expanded .stagewrap { max-width: 520px; }
+.compact .dial.expanded .stagewrap { max-width: 300px; }
+.detail { justify-self: stretch; display: grid; gap: 6px; }
+.detail:empty { display: none; }
+.drow { display: grid; gap: 4px; padding: 6px 8px; border-radius: calc(var(--orca-radius, 10px) - 4px); border: 1px solid var(--orca-border); }
+.drow.go { cursor: pointer; }
+.drow.go:hover, .drow.go:focus-visible { background: var(--orca-accent); outline: none; }
+.dh { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 8px; align-items: center; }
+.dt { display: grid; min-width: 0; }
+.dt b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dt span { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dsub { display: grid; grid-template-columns: 8px minmax(0, 1fr); gap: 8px; align-items: center; margin-left: 18px; font-size: 11.5px; color: var(--orca-muted-foreground); }
+.dsub .sdot { width: 7px; height: 7px; border-radius: 50%; background: #4fd1a0; }
+.dsub span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sdot { width: 10px; height: 10px; border-radius: 50%; }
 .crew.done, .crew.waiting { opacity: .55; }
 .badge { position: absolute; transform: translate(-50%, -50%); font-size: 11px; font-weight: 800; background: #ff6b6b; color: #fff; border-radius: 999px; padding: 0 5px; }
 .pct { font-size: 40px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -158,7 +188,10 @@ interface DialState {
   canvas: HTMLCanvasElement
   wrap: HTMLElement
   mascot: HTMLImageElement
-  crew: Map<string, { img: HTMLImageElement; badge: HTMLElement; ang: number; agent: FleetAgent }>
+  crew: Map<string, { img: HTMLImageElement; badge: HTMLElement; ang: number; agent: FleetAgent; subs: Map<string, { img: HTMLImageElement; ang: number }> }>
+  expanded: boolean
+  tip: HTMLDivElement
+  detail: HTMLDivElement
   cur: { su: number; se: number; wu: number; we: number }
   to: { su: number; se: number; wu: number; we: number }
   t0: number
@@ -198,7 +231,7 @@ function target(w5: Window | null, w7: Window | null, now: number) {
 
 export function mount(root: HTMLElement, mode: Mode) {
   const style = document.createElement('style')
-  style.textContent = CSS + EXTRA_CSS
+  style.textContent = CSS + EXTRA_CSS + NATIVE_CSS
   document.head.append(style)
   const app = el('div', `ob ${mode}`)
   root.append(app)
@@ -226,6 +259,12 @@ export function mount(root: HTMLElement, mode: Mode) {
     blogo.src = brandLogo(prov)
     blogo.alt = ''
     top.append(blogo, el('span', '', LABEL[prov]))
+    const exp = el('button', 'btn exp')
+    exp.type = 'button'
+    exp.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>'
+    exp.title = 'Espandi: tutte le sessioni e i subagenti'
+    exp.setAttribute('aria-label', `Espandi ${LABEL[prov]}`)
+    top.append(exp)
     void dot
     const wrap = el('div', 'stagewrap')
     const canvas = el('canvas')
@@ -234,17 +273,28 @@ export function mount(root: HTMLElement, mode: Mode) {
     const badge = el('img', `brandbadge ${prov}`)
     badge.src = brandLogo(prov)
     badge.alt = LABEL[prov]
-    wrap.append(canvas, mascot, badge)
+    const tip = el('div', 'tip')
+    tip.hidden = true
+    wrap.append(canvas, mascot, badge, tip)
     const pct = el('div', 'pct', '—')
     const word = el('div', 'word', '')
     const sub = el('div', 'sub', '')
     const week = el('div', 'week', '')
     const est = el('div', 'est', '')
-    card.append(top, wrap, pct, word, sub, week, est)
+    const detail = el('div', 'detail')
+    card.append(top, wrap, pct, word, sub, week, est, detail)
     card.dataset.prov = prov
     dials.append(card)
     const zero = { su: 0, se: 0, wu: 0, we: 0 }
-    return { prov, canvas, wrap, mascot, crew: new Map(), cur: zero, to: zero, t0: 0, v5: verdict(null, Date.now()) }
+    const st: DialState = { prov, canvas, wrap, mascot, crew: new Map(), cur: zero, to: zero, t0: 0, v5: verdict(null, Date.now()), expanded: false, tip, detail }
+    exp.addEventListener('click', () => {
+      st.expanded = !st.expanded
+      card.classList.toggle('expanded', st.expanded)
+      exp.innerHTML = st.expanded ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>'
+      exp.title = st.expanded ? 'Riduci' : 'Espandi: tutte le sessioni e i subagenti'
+      if (snap) apply(snap)
+    })
+    return st
   })
 
   // Tokenmaxxing folds: closed it shows only the 30-day value and the multiplier.
@@ -271,7 +321,7 @@ export function mount(root: HTMLElement, mode: Mode) {
       .catch(() => (projectsLoading = false))
   }
   const fleetCard = el('div', 'card')
-  app.append(head, dials, moneyCard, fleetCard, reserveCard, insAcc.card)
+  app.append(head, dials, moneyCard, fleetCard, insAcc.card, reserveCard)
 
   let snap: Snapshot | null = null
 
@@ -533,31 +583,121 @@ export function mount(root: HTMLElement, mode: Mode) {
         week.append(el('span', '', `7 giorni ${Math.round(w7.usedPercent)}%`), p, el('span', '', `reset tra ${duration(w7.resetsAt - s.now)}`))
       }
       if (d.prov === 'codex' && lim?.resetCredits) week.append(el('span', '', `· ${lim.resetCredits.available} crediti reset`))
-      // crew in this provider's orbit
-      const mine = s.fleet.filter((a) => a.provider === d.prov)
+      // The orbit: sessions as big orcas, their subagents as a small pod around them.
+      // Default view: only sessions at work; expanded: every session of this provider.
+      const atWork = (a: FleetAgent) => !a.stale && (a.state === 'working' || a.state === 'blocked')
+      const mine = s.fleet.filter((a) => a.provider === d.prov && (d.expanded || atWork(a)))
       const keep = new Set(mine.map((a) => a.key))
-      for (const [k, c] of d.crew) if (!keep.has(k)) (c.img.remove(), c.badge.remove(), d.crew.delete(k))
+      for (const [k, c] of d.crew) {
+        if (keep.has(k)) continue
+        c.img.remove()
+        c.badge.remove()
+        for (const x of c.subs.values()) x.img.remove()
+        d.crew.delete(k)
+      }
       mine.forEach((a, i) => {
         let c = d.crew.get(a.key)
         if (!c) {
-          const img = el('img', 'crew')
+          const img = el('img', 'crew sess')
           img.src = asset(`pod-${a.avatar}`)
           img.alt = ''
+          img.tabIndex = 0
           const badge = el('span', 'badge', '!')
           d.wrap.append(img, badge)
-          c = { img, badge, ang: (i / Math.max(1, mine.length)) * Math.PI * 2, agent: a }
+          const cc = { img, badge, ang: (i / Math.max(1, mine.length)) * Math.PI * 2, agent: a, subs: new Map() }
+          c = cc
+          const show = () => showTip(d, cc)
+          img.addEventListener('mouseenter', show)
+          img.addEventListener('focus', show)
+          img.addEventListener('mouseleave', () => (d.tip.hidden = true))
+          img.addEventListener('blur', () => (d.tip.hidden = true))
+          img.addEventListener('click', () => {
+            if (cc.agent.focusable) void orca.plugin.request('orchina.focus', { key: cc.agent.key }, { timeoutMs: 10_000 })
+          })
+          img.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' && cc.agent.focusable) void orca.plugin.request('orchina.focus', { key: cc.agent.key }, { timeoutMs: 10_000 })
+          })
           d.crew.set(a.key, c)
         }
         c.agent = a
-        c.img.className = `crew ${a.state}`
-        c.img.title = `${a.name} · ${STATE_LABEL[a.state]?.[0] ?? a.state}`
+        c.img.className = `crew sess ${a.state}${a.stale ? ' stale' : ''}`
+        c.img.setAttribute('aria-label', `${a.title ?? a.name}: apri in Orca`)
         c.badge.hidden = a.state !== 'blocked'
+        const subKeep = new Set(a.subagents.map((x) => x.id))
+        for (const [k, x] of c.subs) if (!subKeep.has(k)) (x.img.remove(), c.subs.delete(k))
+        a.subagents.forEach((sa, j) => {
+          if (c!.subs.has(sa.id)) return
+          const img = el('img', 'crew sub')
+          let h = 0
+          for (const ch of sa.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+          img.src = asset(`pod-${h % 6}`)
+          img.alt = ''
+          img.title = sa.description
+          d.wrap.append(img)
+          c!.subs.set(sa.id, { img, ang: (j / Math.max(1, a.subagents.length)) * Math.PI * 2 })
+        })
       })
+      renderDetail(d, s)
     }
     renderMoney(s)
     renderFleet(s)
     renderReserve(reserveCard, s, mode, projects, loadProjects)
     rerenderInsights()
+  }
+
+  function showTip(d: DialState, c: { img: HTMLImageElement; agent: FleetAgent }) {
+    const a = c.agent
+    const now = snap?.now ?? Date.now()
+    d.tip.replaceChildren()
+    d.tip.append(el('b', '', a.title ?? a.name))
+    if (a.title) d.tip.append(el('span', '', a.name))
+    const bits = [`${STATE_LABEL[a.state]?.[0] ?? a.state} · ${duration(now - a.since)}`]
+    if (a.usd != null) bits.push(usd(a.usd))
+    if (a.ctxPct != null) bits.push(`contesto ${Math.round(a.ctxPct * 100)}%`)
+    d.tip.append(el('span', 'muted', bits.join(' · ')))
+    if (a.subagents.length) d.tip.append(el('span', 'muted', `${a.subagents.length} subagenti: ${a.subagents.slice(0, 3).map((x) => x.description).join(', ')}`))
+    if (a.focusable) d.tip.append(el('span', 'hint', 'Clic per aprirla in Orca'))
+    const left = parseFloat(c.img.style.left) || 0
+    const top = parseFloat(c.img.style.top) || 0
+    const w = d.wrap.getBoundingClientRect().width
+    d.tip.style.left = `${Math.min(Math.max(left, 90), w - 90)}px`
+    d.tip.style.top = `${top + w * 0.1}px`
+    d.tip.hidden = false
+  }
+
+  function renderDetail(d: DialState, s: Snapshot) {
+    d.detail.replaceChildren()
+    if (!d.expanded) return
+    const list = s.fleet.filter((a) => a.provider === d.prov)
+    if (!list.length) {
+      d.detail.append(el('div', 'muted', 'Nessuna sessione aperta.'))
+      return
+    }
+    for (const a of list) {
+      const row = el('div', `drow${a.focusable ? ' go' : ''}`)
+      const head = el('div', 'dh')
+      const dot = el('span', 'sdot')
+      dot.style.background = a.stale ? 'transparent' : (STATE_LABEL[a.state]?.[1] ?? '#9aa0ae')
+      if (a.stale) dot.style.boxShadow = 'inset 0 0 0 2px #9aa0ae'
+      const t = el('div', 'dt')
+      t.append(el('b', '', a.title ?? a.name))
+      const meta = [a.title ? a.name : null, `${a.stale ? 'dimenticata' : (STATE_LABEL[a.state]?.[0] ?? a.state)} · ${duration(s.now - a.since)}`, a.usd != null ? usd(a.usd) : null, a.ctxPct != null ? `contesto ${Math.round(a.ctxPct * 100)}%` : null].filter(Boolean)
+      t.append(el('span', 'muted', meta.join(' · ')))
+      head.append(dot, t)
+      row.append(head)
+      for (const sa of a.subagents) {
+        const sr = el('div', 'dsub')
+        sr.append(el('span', 'sdot working'), el('span', '', sa.description || sa.type || 'subagente'))
+        row.append(sr)
+      }
+      if (a.focusable) {
+        row.tabIndex = 0
+        const go = () => void orca.plugin.request('orchina.focus', { key: a.key }, { timeoutMs: 10_000 })
+        row.addEventListener('click', go)
+        row.addEventListener('keydown', (ev) => ev.key === 'Enter' && go())
+      }
+      d.detail.append(row)
+    }
   }
 
   function draw(d: DialState, now: number, dt: number) {
@@ -656,8 +796,14 @@ export function mount(root: HTMLElement, mode: Mode) {
       const y = css / 2 + Math.sin(c.ang) * r
       c.img.style.left = `${x}px`
       c.img.style.top = `${y}px`
-      c.badge.style.left = `${x + css * 0.05}px`
-      c.badge.style.top = `${y - css * 0.05}px`
+      c.badge.style.left = `${x + css * 0.06}px`
+      c.badge.style.top = `${y - css * 0.06}px`
+      const rs = css * 0.16
+      for (const sb of c.subs.values()) {
+        if (!reduce) sb.ang += dt * 0.0016
+        sb.img.style.left = `${x + Math.cos(sb.ang) * rs}px`
+        sb.img.style.top = `${y + Math.sin(sb.ang) * rs * 0.8}px`
+      }
     }
   }
 

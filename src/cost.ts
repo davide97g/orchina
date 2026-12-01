@@ -1,7 +1,7 @@
 // API-equivalent cost of the local Claude Code and Codex transcripts, bucketed by hour.
 // Reads only the bytes appended since the last scan, so a refresh every minute stays cheap.
 import { createReadStream } from 'node:fs'
-import { readdir, stat } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { costOf, priceFor, type Provider } from './pricing'
@@ -32,6 +32,16 @@ export interface SessionStat {
   model: string | null
   project: string | null
   last: number // ms of the last turn
+  title?: string | null // Claude Code's own session title (ai-title)
+}
+
+/** A Claude Code subagent, from <session>/subagents/agent-<id>.meta.json and its transcript. */
+export interface SubagentStat {
+  id: string
+  description: string
+  type: string
+  finished: boolean
+  last: number // mtime of its transcript
 }
 
 export interface CostState {
@@ -41,10 +51,11 @@ export interface CostState {
   unknownModels: Set<string>
   sessions: Map<string, SessionStat>
   projects: Map<string, Map<string, number>> // project -> local day -> usd
+  subagents: Map<string, SubagentStat[]> // parent sessionId -> its subagents
 }
 
 export function newState(): CostState {
-  return { files: new Map(), hours: new Map(), seen: new Set(), unknownModels: new Set(), sessions: new Map(), projects: new Map() }
+  return { files: new Map(), hours: new Map(), seen: new Set(), unknownModels: new Set(), sessions: new Map(), projects: new Map(), subagents: new Map() }
 }
 
 export const dayKey = (ms: number) => {
@@ -99,6 +110,17 @@ function add(state: CostState, ms: number, provider: Provider, usd: number, toke
 const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
 
 function claudeLine(state: CostState, line: string) {
+  if (line.includes('"ai-title"')) {
+    try {
+      const d = JSON.parse(line)
+      if (d?.type === 'ai-title' && typeof d.aiTitle === 'string' && typeof d.sessionId === 'string') {
+        let st = state.sessions.get(d.sessionId)
+        if (!st) state.sessions.set(d.sessionId, (st = { provider: 'claude', usd: 0, tokens: 0, ctx: 0, ctxWindow: 0, model: null, project: null, last: 0 }))
+        st.title = d.aiTitle
+      }
+    } catch {}
+    return
+  }
   if (!line.includes('"usage"')) return
   let d: any
   try {
@@ -251,6 +273,8 @@ export async function scan(state: CostState, opts: ScanOptions): Promise<{ files
       continue
     }
     if (st.mtimeMs < opts.sinceMs) continue
+    const sm = /\/([0-9a-f-]{36})\/subagents\/agent-([^/]+)\.jsonl$/.exec(file)
+    if (sm) await noteSubagent(state, sm[1], sm[2], file, st.mtimeMs)
     let f = state.files.get(file)
     if (!f) state.files.set(file, (f = { provider, offset: 0, model: null, prev: null, session: provider === 'codex' ? (/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/.exec(file)?.[1] ?? null) : null }))
     if (st.size < f.offset) Object.assign(f, { offset: 0, model: null, prev: null })
@@ -262,6 +286,27 @@ export async function scan(state: CostState, opts: ScanOptions): Promise<{ files
     bytes += st.size - from
   }
   return { files, bytes }
+}
+
+async function noteSubagent(state: CostState, session: string, id: string, file: string, mtime: number) {
+  let list = state.subagents.get(session)
+  if (!list) state.subagents.set(session, (list = []))
+  let sa = list.find((x) => x.id === id)
+  if (sa && sa.last === mtime) return
+  let meta: any = {}
+  try {
+    meta = JSON.parse(await readFile(file.replace(/\.jsonl$/, '.meta.json'), 'utf8'))
+  } catch {}
+  if (!sa) list.push((sa = { id, description: '', type: '', finished: false, last: 0 }))
+  sa.description = typeof meta.description === 'string' ? meta.description : sa.description
+  sa.type = typeof meta.agentType === 'string' ? meta.agentType : sa.type
+  sa.finished = meta.finished === true
+  sa.last = mtime
+}
+
+/** Subagents of a session still at work: not finished and written in the last two minutes. */
+export function liveSubagents(state: CostState, session: string, now = Date.now()): SubagentStat[] {
+  return (state.subagents.get(session) ?? []).filter((x) => !x.finished && now - x.last < 120_000)
 }
 
 /** API-equivalent cost between two instants, per provider. Hours are counted whole. */
@@ -302,7 +347,7 @@ export function daily(state: CostState, days: number): { day: string; claude: nu
 
 // ---- persistence: the worker restarts on every dev save and on each approval; the cache lets
 // it pick up where it stopped instead of re-reading weeks of transcripts.
-const CACHE_VERSION = 2
+const CACHE_VERSION = 3
 
 export function serialize(state: CostState, keepSinceMs: number): string {
   const lo = hourKey(keepSinceMs)
@@ -313,7 +358,8 @@ export function serialize(state: CostState, keepSinceMs: number): string {
     seen: [...state.seen],
     unknownModels: [...state.unknownModels],
     sessions: [...state.sessions].filter(([, v]) => v.last >= keepSinceMs),
-    projects: [...state.projects].map(([k, days]) => [k, [...days].filter(([d]) => d >= dayKey(keepSinceMs))])
+    projects: [...state.projects].map(([k, days]) => [k, [...days].filter(([d]) => d >= dayKey(keepSinceMs))]),
+    subagents: [...state.subagents].filter(([, l]) => l.some((x) => x.last >= Date.now() - 86_400_000))
   })
 }
 
@@ -327,7 +373,8 @@ export function restore(json: string): CostState | null {
       seen: new Set(d.seen),
       unknownModels: new Set(d.unknownModels),
       sessions: new Map(d.sessions),
-      projects: new Map((d.projects as [string, [string, number][]][]).map(([k, days]) => [k, new Map(days)]))
+      projects: new Map((d.projects as [string, [string, number][]][]).map(([k, days]) => [k, new Map(days)])),
+      subagents: new Map(d.subagents ?? [])
     }
   } catch {
     return null

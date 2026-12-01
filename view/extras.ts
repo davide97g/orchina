@@ -59,6 +59,41 @@ export const EXTRA_CSS = `
 .share { justify-self: start; }
 `
 
+// Last in the cascade: makes the panel read like Orca's own sidebar (its font, sentence-case
+// section titles with the chevron on the left, the theme's radius, lighter weights).
+export const NATIVE_CSS = `
+body { font-family: var(--orca-font-sans), system-ui, -apple-system, sans-serif; font-size: 13px; }
+.ob { gap: 12px; }
+.ob.big { gap: 14px; }
+.card, .compact .card { border-radius: var(--orca-radius, 10px); padding: 12px; }
+.ob.big .card { padding: 14px 16px; }
+.acc, .compact .acc { padding: 0; }
+.tile, .compact .tile { border-radius: calc(var(--orca-radius, 10px) - 2px); }
+.btn { border-radius: calc(var(--orca-radius, 10px) - 4px); padding: 4px 10px; font-size: 12px; font-weight: 500; }
+.brand b, .compact .brand b { font-size: 14px; font-weight: 600; letter-spacing: 0; }
+.ob.big .brand b { font-size: 16px; }
+.brand span { font-size: 12px; }
+h3, .acctitle, .compact .acctitle, .tl, .sect .sh b { text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 600; color: var(--orca-muted-foreground); }
+.acchead, .compact .acchead { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; padding: 10px 12px; }
+.ob.big .acchead { padding: 12px 16px; }
+.chev { width: 14px; height: 14px; transform: rotate(-90deg); }
+.acc.open .chev { transform: rotate(0deg); }
+.accval b, .compact .accval b { font-size: 15px; font-weight: 700; letter-spacing: 0; }
+.accx, .compact .accx { font-size: 12.5px; font-weight: 600; }
+.accsub { font-size: 13px; font-weight: 600; color: var(--orca-foreground) !important; }
+.acc .money, .compact .acc .money, .ins, .compact .ins { padding: 0 12px 12px; }
+.prov { font-weight: 600; font-size: 13px; }
+.pct, .compact .pct { font-weight: 600; letter-spacing: -0.02em; }
+.word, .compact .word { font-size: 11px; font-weight: 600; letter-spacing: .04em; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, currentColor 14%, transparent); }
+.tv { font-weight: 700; }
+.compact .tv { font-size: 24px; }
+.tx { font-weight: 600; font-size: 15px; }
+.compact .tx { font-size: 13px; }
+.st, .pill, .bin, .trash, .mini, .go-btn { font-weight: 600; }
+.fhead h3 { font-size: 12.5px; }
+.warn { border-radius: calc(var(--orca-radius, 10px) - 2px); }
+`
+
 export interface Accordion {
   card: HTMLDivElement
   head: HTMLButtonElement
@@ -98,7 +133,7 @@ export function accordion(id: string, mode: Mode, bodyClass: string, defaultOpen
       chev.innerHTML = CHEV
       const v = el('span', 'accval')
       v.append(...value)
-      head.replaceChildren(el('span', 'acctitle', title), v, chev)
+      head.replaceChildren(chev, el('span', 'acctitle', title), v)
     }
   }
 }
@@ -287,210 +322,260 @@ export async function drawCard(s: Snapshot): Promise<HTMLCanvasElement> {
   cv.width = W
   cv.height = H
   const g = cv.getContext('2d')!
-  const F = (w: number, px: number) => `${w} ${px}px ui-rounded, "SF Pro Rounded", system-ui, sans-serif`
+  const F = (w: number, px: number, italic = false) => `${italic ? 'italic ' : ''}${w} ${px}px "Gill Sans", "Futura", ui-rounded, system-ui, sans-serif`
   const c = s.cost
   const month = c.last30.claude + c.last30.codex
   const plan = s.plans.claudeUsd + s.plans.codexUsd
   const mult = plan ? month / plan : 0
   const pace = ((c.last7.claude + c.last7.codex) / 7) * 30
-  const [claude, codex, ...pod] = await Promise.all([
-    loadImg(asset('claude-hungry')),
-    loadImg(asset('codex-content')),
-    ...[0, 1, 2, 3, 4, 5].map((i) => loadImg(asset(`pod-${i}`)))
+  const x = (v: number) => (v >= 10 ? String(Math.round(v)) : v.toFixed(1).replace('.', ','))
+  const [art, foil] = await Promise.all([
+    loadImg(asset('tcg-art', 'jpg')).catch(() => loadImg(asset('card-art', 'jpg'))),
+    loadImg(asset('holo-foil', 'jpg')).catch(() => null)
   ])
-  // Illustrated layers drawn by Codex image gen; the card falls back to drawn shapes without them.
-  const [art, foil] = await Promise.all([loadImg(asset('card-art', 'jpg')).catch(() => null), loadImg(asset('holo-foil', 'jpg')).catch(() => null)])
-  const cover = (img: HTMLImageElement, x: number, y: number, w: number, h: number) => {
+  const cover = (img: HTMLImageElement, x0: number, y0: number, w: number, h: number) => {
     const k = Math.max(w / img.width, h / img.height)
     const sw = w / k
     const sh = h / k
-    g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h)
+    g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x0, y0, w, h)
+  }
+  const rr = (x0: number, y0: number, w: number, h: number, r: number) => {
+    g.beginPath()
+    g.roundRect(x0, y0, w, h, r)
   }
 
-  // the table the card lies on
-  const bg = g.createLinearGradient(0, 0, W, H)
-  bg.addColorStop(0, '#0d1424')
-  bg.addColorStop(1, '#07090f')
+  // the table: deep ocean with a few sparkles
+  const bg = g.createRadialGradient(W / 2, H * 0.35, 80, W / 2, H / 2, H * 0.8)
+  bg.addColorStop(0, '#1c3c6e')
+  bg.addColorStop(1, '#060a14')
   g.fillStyle = bg
   g.fillRect(0, 0, W, H)
+  let seed = 7
+  const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280)
+  for (let i = 0; i < 40; i++) {
+    g.fillStyle = `rgba(255,255,255,${0.15 + rnd() * 0.5})`
+    g.beginPath()
+    g.arc(rnd() * W, rnd() * H, 1 + rnd() * 2.2, 0, Math.PI * 2)
+    g.fill()
+  }
 
-  // holographic frame
-  const X = 70, Y = 70, CW = W - 140, CH = H - 140
-  const holo = g.createLinearGradient(X, Y, X + CW, Y + CH)
-  holo.addColorStop(0, '#D97757')
-  holo.addColorStop(0.3, '#f5b941')
-  holo.addColorStop(0.55, '#9be7d8')
-  holo.addColorStop(0.78, '#b9a6ff')
-  holo.addColorStop(1, '#D97757')
+  // the card (63x88 proportions)
+  const CW = 900
+  const CH = 1257
+  const X = (W - CW) / 2
+  const Y = (H - CH) / 2
   g.save()
-  g.shadowColor = 'rgba(245,185,65,.35)'
-  g.shadowBlur = 60
-  g.fillStyle = holo
-  g.beginPath()
-  g.roundRect(X, Y, CW, CH, 44)
+  g.shadowColor = 'rgba(0,0,0,.55)'
+  g.shadowBlur = 50
+  g.shadowOffsetY = 18
+  g.fillStyle = '#f2cf3a'
+  rr(X, Y, CW, CH, 34)
   g.fill()
   g.restore()
+  // yellow border with a faint holo sheen
   if (foil) {
     g.save()
-    g.beginPath()
-    g.roundRect(X, Y, CW, CH, 44)
+    rr(X, Y, CW, CH, 34)
     g.clip()
+    g.globalAlpha = 0.28
+    g.globalCompositeOperation = 'overlay'
     cover(foil, X, Y, CW, CH)
     g.restore()
   }
-  const IX = X + 18, IY = Y + 18, IW = CW - 36, IH = CH - 36
-  const inner = g.createLinearGradient(0, IY, 0, IY + IH)
-  inner.addColorStop(0, '#1b1a22')
-  inner.addColorStop(1, '#121219')
-  g.fillStyle = inner
-  g.beginPath()
-  g.roundRect(IX, IY, IW, IH, 30)
+  // body: water type
+  const B = 26
+  const BX = X + B
+  const BY = Y + B
+  const BW = CW - B * 2
+  const BH = CH - B * 2
+  const body = g.createLinearGradient(BX, BY, BX + BW, BY + BH)
+  body.addColorStop(0, '#bfe6f6')
+  body.addColorStop(0.5, '#8fcfee')
+  body.addColorStop(1, '#5aa9db')
+  g.fillStyle = body
+  rr(BX, BY, BW, BH, 18)
   g.fill()
-
-  // header: name + rarity
-  const pad = 44
-  g.textBaseline = 'alphabetic'
-  g.textAlign = 'left'
-  g.fillStyle = '#f5b941'
-  g.font = F(800, 26)
-  g.fillText('TOKENMAXXING · 30 GIORNI', IX + pad, IY + 64)
-  g.fillStyle = '#f3f1ec'
-  g.font = F(900, 54)
-  g.fillText('Orca Tokenmaxxer', IX + pad, IY + 124)
-  const stars = mult >= 30 ? 5 : mult >= 20 ? 4 : mult >= 10 ? 3 : mult >= 4 ? 2 : 1
-  g.textAlign = 'right'
-  g.font = F(900, 40)
-  for (let i = 0; i < 5; i++) {
-    g.fillStyle = i < stars ? '#f5b941' : 'rgba(255,255,255,.14)'
-    g.fillText('★', IX + IW - pad - (4 - i) * 44, IY + 120)
-  }
-
-  // art window: the ocean with the two orcas and the pod
-  const AX = IX + pad, AY = IY + 156, AW = IW - pad * 2, AH = 470
+  // diagonal texture
   g.save()
-  g.beginPath()
-  g.roundRect(AX, AY, AW, AH, 26)
+  rr(BX, BY, BW, BH, 18)
   g.clip()
-  if (art) cover(art, AX, AY, AW, AH)
-  else {
-  const sea = g.createLinearGradient(0, AY, 0, AY + AH)
-  sea.addColorStop(0, '#5fc7d9')
-  sea.addColorStop(0.45, '#2a7fb8')
-  sea.addColorStop(1, '#173a78')
-  g.fillStyle = sea
-  g.fillRect(AX, AY, AW, AH)
-  // light rays and waves
-  g.globalAlpha = 0.12
-  g.fillStyle = '#ffffff'
-  for (let i = 0; i < 5; i++) {
-    g.beginPath()
-    const x = AX + 80 + i * 190
-    g.moveTo(x, AY)
-    g.lineTo(x + 70, AY)
-    g.lineTo(x - 60, AY + AH)
-    g.lineTo(x - 150, AY + AH)
-    g.closePath()
-    g.fill()
-  }
-  g.globalAlpha = 0.35
-  g.strokeStyle = '#ffffff'
-  g.lineWidth = 3
-  for (let row = 0; row < 2; row++) {
-    g.beginPath()
-    for (let x = 0; x <= AW; x += 8) {
-      const y = AY + 34 + row * 26 + Math.sin((x / AW) * Math.PI * 6 + row) * 6
-      if (x === 0) g.moveTo(AX + x, y)
-      else g.lineTo(AX + x, y)
-    }
-    g.stroke()
-  }
-  g.globalAlpha = 1
-  // bubbles
-  let seed = 11
-  const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280)
-  for (let i = 0; i < 26; i++) {
-    const r = 4 + rnd() * 12
-    g.beginPath()
-    g.arc(AX + rnd() * AW, AY + 80 + rnd() * (AH - 100), r, 0, Math.PI * 2)
-    g.strokeStyle = 'rgba(255,255,255,.55)'
-    g.lineWidth = 2
-    g.stroke()
-  }
-  const podSpots: [number, number, number][] = [[0.04, 0.18, 120], [0.8, 0.12, 110], [0.86, 0.62, 120], [0.03, 0.66, 115], [0.42, 0.04, 95], [0.62, 0.78, 100]]
-  pod.forEach((img, i) => {
-    const [px, py, sz] = podSpots[i]
-    g.drawImage(img, AX + px * AW, AY + py * AH, sz, sz)
-  })
-  g.drawImage(claude, AX + AW * 0.13, AY + AH * 0.2, 380, 380)
-  g.drawImage(codex, AX + AW * 0.5, AY + AH * 0.28, 330, 330)
-  }
-  g.restore()
   g.strokeStyle = 'rgba(255,255,255,.18)'
   g.lineWidth = 2
-  g.beginPath()
-  g.roundRect(AX, AY, AW, AH, 26)
-  g.stroke()
-
-  // type line
-  let y = AY + AH + 44
-  g.textAlign = 'left'
-  g.fillStyle = '#a7abb8'
-  g.font = F(600, 24)
-  g.fillText('Tipo: Claude + Codex  ·  Habitat: Orca', AX, y)
-
-  // power: the multiplier
-  y += 138
-  const power = mult ? `×${mult >= 10 ? Math.round(mult) : mult.toFixed(1).replace('.', ',')}` : usd(month)
-  const pg = g.createLinearGradient(AX, 0, AX + 520, 0)
-  pg.addColorStop(0, '#ec8a6a')
-  pg.addColorStop(1, '#f5b941')
-  g.fillStyle = pg
-  g.font = F(900, 156)
-  g.fillText(power, AX - 6, y)
-  const pw = g.measureText(power).width
-  g.fillStyle = '#f3f1ec'
-  g.font = F(800, 34)
-  g.fillText(mult ? 'volte' : 'di API', AX + pw + 20, y - 68)
-  g.fillText(mult ? 'l’abbonamento' : 'in 30 giorni', AX + pw + 20, y - 26)
-
-  // moves / stats
-  y += 34
-  const rowStat = (label: string, value: string, frac: number | null, color: string) => {
-    g.fillStyle = 'rgba(255,255,255,.06)'
+  for (let i = -BH; i < BW; i += 22) {
     g.beginPath()
-    g.roundRect(AX, y, AW, 58, 16)
-    g.fill()
-    if (frac != null) {
-      g.fillStyle = color
-      g.globalAlpha = 0.28
-      g.beginPath()
-      g.roundRect(AX, y, Math.max(16, AW * frac), 58, 16)
-      g.fill()
-      g.globalAlpha = 1
-    }
-    g.fillStyle = '#f3f1ec'
-    g.font = F(700, 28)
-    g.textAlign = 'left'
-    g.fillText(label, AX + 22, y + 39)
-    g.textAlign = 'right'
-    g.font = F(900, 30)
-    g.fillText(value, AX + AW - 22, y + 39)
-    g.textAlign = 'left'
-    y += 68
+    g.moveTo(BX + i, BY)
+    g.lineTo(BX + i + BH * 0.6, BY + BH)
+    g.stroke()
   }
-  const tot = Math.max(0.01, month)
-  rowStat('Valore a prezzi API', usd(month), null, '#f5b941')
-  rowStat('Claude', usd(c.last30.claude), c.last30.claude / tot, '#D97757')
-  rowStat('Codex', usd(c.last30.codex), c.last30.codex / tot, '#e9ecf1')
-  if (plan) rowStat('Se continuo così', `×${Math.round(pace / plan)}`, null, '#f5b941')
+  g.restore()
 
-  // footer, on the card's own dark panel so it always reads
-  g.fillStyle = '#8f93a3'
-  g.font = F(600, 22)
+  const P = 30 // inner padding
+  const L = BX + P
+  const R = BX + BW - P
+  const ink = '#1d1d22'
+
+  // header: stage, name, HP, type
+  g.fillStyle = 'rgba(255,255,255,.75)'
+  rr(L, BY + 18, 92, 26, 13)
+  g.fill()
+  g.fillStyle = ink
+  g.font = F(700, 17)
+  g.textAlign = 'center'
+  g.fillText('BASE', L + 46, BY + 37)
   g.textAlign = 'left'
-  g.fillText('Orchina · plugin per Orca', IX + pad, IY + IH - 34)
+  g.font = F(800, 58)
+  g.fillText('Orchina', L, BY + 102)
+  // type symbol: water drop in a blue disc
+  const tx = R - 30
+  const ty = BY + 82
+  const disc = g.createRadialGradient(tx - 8, ty - 8, 4, tx, ty, 30)
+  disc.addColorStop(0, '#9fd8ff')
+  disc.addColorStop(1, '#1d6fc4')
+  g.fillStyle = disc
+  g.beginPath()
+  g.arc(tx, ty, 28, 0, Math.PI * 2)
+  g.fill()
+  g.strokeStyle = '#fff'
+  g.lineWidth = 3
+  g.stroke()
+  g.fillStyle = '#fff'
+  g.beginPath()
+  g.moveTo(tx, ty - 17)
+  g.bezierCurveTo(tx + 14, ty - 2, tx + 13, ty + 14, tx, ty + 14)
+  g.bezierCurveTo(tx - 13, ty + 14, tx - 14, ty - 2, tx, ty - 17)
+  g.fill()
+  const hp = mult ? String(Math.round(mult * 10)) : String(Math.round(month))
   g.textAlign = 'right'
-  g.fillText(new Date(s.now).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }), IX + IW - pad, IY + IH - 34)
+  g.fillStyle = '#c0392b'
+  g.font = F(800, 52)
+  g.fillText(hp, tx - 42, BY + 100)
+  const hpw = g.measureText(hp).width
+  g.font = F(800, 22)
+  g.fillText('PS', tx - 48 - hpw, BY + 98)
+
+  // art window with a silver bevel
+  const AY = BY + 128
+  const AW = R - L
+  const AH = 560
+  const bevel = g.createLinearGradient(L, AY, R, AY + AH)
+  bevel.addColorStop(0, '#f4f4f4')
+  bevel.addColorStop(0.5, '#9ea3ab')
+  bevel.addColorStop(1, '#e8e8e8')
+  g.fillStyle = bevel
+  rr(L - 8, AY - 8, AW + 16, AH + 16, 10)
+  g.fill()
+  g.save()
+  rr(L, AY, AW, AH, 4)
+  g.clip()
+  cover(art, L, AY, AW, AH)
+  if (foil) {
+    g.globalAlpha = 0.16
+    g.globalCompositeOperation = 'screen'
+    cover(foil, L, AY, AW, AH)
+  }
+  g.restore()
+
+  // info strip under the art
+  const IY = AY + AH + 16
+  const strip = g.createLinearGradient(L, 0, R, 0)
+  strip.addColorStop(0, '#d9a93a')
+  strip.addColorStop(0.5, '#f7e08a')
+  strip.addColorStop(1, '#d9a93a')
+  g.fillStyle = strip
+  rr(L + 40, IY, AW - 80, 32, 6)
+  g.fill()
+  g.fillStyle = ink
+  g.textAlign = 'center'
+  g.font = F(600, 19, true)
+  const tok = c.last30Tokens >= 1e9 ? `${(c.last30Tokens / 1e9).toFixed(1).replace('.', ',')} MLD` : `${Math.round(c.last30Tokens / 1e6)} MLN`
+  g.fillText(`Orca dei token.  Durata: 30 giorni.  Peso: ${tok} di token.`, (L + R) / 2, IY + 23)
+
+  // energy symbols
+  const energy = (cx: number, cy: number, kind: 'claude' | 'codex' | 'any') => {
+    const col = kind === 'claude' ? ['#f6a07f', '#c4532f'] : kind === 'codex' ? ['#ffffff', '#9aa3ae'] : ['#f4f4f4', '#b9b9b9']
+    const gr = g.createRadialGradient(cx - 5, cy - 5, 2, cx, cy, 17)
+    gr.addColorStop(0, col[0])
+    gr.addColorStop(1, col[1])
+    g.fillStyle = gr
+    g.beginPath()
+    g.arc(cx, cy, 16, 0, Math.PI * 2)
+    g.fill()
+    g.strokeStyle = 'rgba(0,0,0,.35)'
+    g.lineWidth = 1.5
+    g.stroke()
+    g.fillStyle = kind === 'claude' ? '#fff' : '#333'
+    g.font = F(800, 18)
+    g.textAlign = 'center'
+    g.fillText(kind === 'any' ? '★' : kind === 'claude' ? '✳' : '◎', cx, cy + 6)
+  }
+
+  // attacks
+  let y = IY + 84
+  const attack = (cost: ('claude' | 'codex' | 'any')[], name: string, dmg: string, text: string) => {
+    cost.forEach((k, i) => energy(L + 18 + i * 38, y - 12, k))
+    g.textAlign = 'left'
+    g.fillStyle = ink
+    g.font = F(800, 36)
+    g.fillText(name, L + 18 + cost.length * 38 + 14, y)
+    g.textAlign = 'right'
+    g.font = F(800, 40)
+    g.fillText(dmg, R, y)
+    g.textAlign = 'left'
+    g.font = F(500, 20)
+    g.fillStyle = '#26323d'
+    g.fillText(text, L + 18, y + 34)
+    y += 104
+  }
+  attack(['claude', 'claude', 'any'], 'Abbuffata', usd(c.last30.claude), s.plans.claudeUsd ? `Divora token per ×${x(c.last30.claude / s.plans.claudeUsd)} il suo abbonamento Claude.` : 'Divora token Claude a prezzi API.')
+  attack(['codex'], 'Morso di Codex', usd(c.last30.codex), s.plans.codexUsd ? `Un morso da ×${x(c.last30.codex / s.plans.codexUsd)} l’abbonamento Codex.` : 'Un morso di token Codex.')
+
+  // weakness / resistance / retreat
+  g.strokeStyle = 'rgba(0,0,0,.25)'
+  g.lineWidth = 2
+  g.beginPath()
+  g.moveTo(L, y - 26)
+  g.lineTo(R, y - 26)
+  g.stroke()
+  const col3 = AW / 3
+  const tri = (i: number, label: string, value: string) => {
+    const cx = L + col3 * i + col3 / 2
+    g.textAlign = 'center'
+    g.fillStyle = '#26323d'
+    g.font = F(600, 16)
+    g.fillText(label, cx, y)
+    g.fillStyle = ink
+    g.font = F(800, 22)
+    g.fillText(value, cx, y + 30)
+  }
+  tri(0, 'debolezza', 'limite 5 ore ×2')
+  tri(1, 'resistenza', 'cache −90%')
+  tri(2, 'costo di ritirata', '★ ★')
+
+  // flavor text
+  const FY = y + 56
+  g.fillStyle = 'rgba(255,255,255,.55)'
+  rr(L, FY, AW, 92, 8)
+  g.fill()
+  g.strokeStyle = '#d9a93a'
+  g.lineWidth = 3
+  g.stroke()
+  g.fillStyle = ink
+  g.textAlign = 'left'
+  g.font = F(500, 21, true)
+  const flavor = plan
+    ? [`Vale ×${x(mult)} l’abbonamento: ${usd(month)} di API in 30 giorni.`, `Se continua così arriverà a ×${x(pace / plan)}. Ama le finestre da 5 ore piene.`]
+    : [`${usd(month)} di API in 30 giorni.`, 'Ama le finestre da 5 ore piene e non spreca un token.']
+  g.fillText(flavor[0], L + 18, FY + 38)
+  g.fillText(flavor[1], L + 18, FY + 70)
+
+  // footer
+  g.font = F(600, 16)
+  g.fillStyle = '#1e3a55'
+  g.textAlign = 'left'
+  g.fillText('Illus. Codex image gen', L, BY + BH - 18)
+  g.textAlign = 'right'
+  const serial = String(Math.min(999, Math.round(mult || 0))).padStart(3, '0')
+  g.fillText(`Orchina · plugin per Orca  ${serial}/100 ★  ${new Date(s.now).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })}`, R, BY + BH - 18)
   return cv
 }
 
