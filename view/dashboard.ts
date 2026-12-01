@@ -38,7 +38,10 @@ body { background: var(--orca-background); color: var(--orca-foreground); font-f
 .stagewrap { position: relative; width: 100%; max-width: 420px; aspect-ratio: 1; }
 .compact .stagewrap { max-width: 170px; }
 .compact .dial { gap: 3px; padding: 10px 8px; }
-.compact .crew { width: 17%; }
+.compact .crew { width: 21%; }
+.compact .mascot { width: 48%; }
+.compact .brandbadge { width: 16%; left: 66%; top: 62%; }
+.compact .sub { display: none; }
 .compact .prov { font-size: 12px; }
 .compact .sub { font-size: 11px; line-height: 1.3; }
 .compact .week { font-size: 10.5px; gap: 2px 6px; }
