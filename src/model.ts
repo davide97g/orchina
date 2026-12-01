@@ -5,7 +5,7 @@ export type AgentState = 'working' | 'blocked' | 'waiting' | 'done'
 
 export interface FleetAgent {
   key: string
-  provider: 'claude' | 'codex' | 'other'
+  provider: 'claude' | 'codex' | 'cursor' | 'other'
   name: string
   state: AgentState
   since: number

@@ -6,14 +6,14 @@ import type { Window } from '../src/limits'
 import { accordion, EXTRA_CSS, NATIVE_CSS, renderInsights, renderReserve, shareCard } from './extras'
 
 type Mode = 'big' | 'compact'
-type Prov = 'claude' | 'codex'
+type Prov = 'claude' | 'codex' | 'cursor'
 
 const asset = (name: string) => new URL(`../assets/${name}.png`, import.meta.url).href
-const brandLogo = (prov: 'claude' | 'codex') => new URL(`../assets/brand/${prov}.svg`, import.meta.url).href
+const brandLogo = (prov: Prov) => new URL(`../assets/brand/${prov}.svg`, import.meta.url).href
 // Brand colours: Anthropic terracotta; OpenAI is monochrome, so Codex is white on the dark theme.
-const COLORS: Record<Prov, string> = { claude: '#D97757', codex: '#e9ecf1' }
-const SKIN: Record<Prov, string> = { claude: 'claude', codex: 'codex' }
-const LABEL: Record<Prov, string> = { claude: 'Claude', codex: 'Codex' }
+const COLORS: Record<Prov, string> = { claude: '#D97757', codex: '#e9ecf1', cursor: '#aeb6c4' }
+const SKIN: Record<Prov, string> = { claude: 'claude', codex: 'codex', cursor: 'cursor' }
+const LABEL: Record<Prov, string> = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor' }
 const VCOLOR: Record<string, string> = { PUSH: '#f5b941', 'ON PACE': '#4fd1a0', 'SLOW DOWN': '#ff6b6b', MAXED: '#ff6b6b', '—': 'var(--orca-muted-foreground)' }
 const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>'
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -32,7 +32,8 @@ body { background: var(--orca-background); color: var(--orca-foreground); font-f
 .brand span, .muted { color: var(--orca-muted-foreground); }
 .btn { font: inherit; border: 1px solid var(--orca-border); background: var(--orca-secondary); color: var(--orca-secondary-foreground); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
 .btn:focus-visible { outline: 2px solid var(--orca-ring); outline-offset: 2px; }
-.dials { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.dials { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.dial[hidden] { display: none; }
 .compact .dials { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .card { background: var(--orca-card); color: var(--orca-card-foreground); border: 1px solid var(--orca-border); border-radius: 22px; padding: 16px; min-width: 0; }
 .compact .card { border-radius: 16px; padding: 12px; }
@@ -52,10 +53,10 @@ body { background: var(--orca-background); color: var(--orca-foreground); font-f
 .mascot { position: absolute; left: 50%; top: 47%; width: 40%; transform: translate(-50%, -50%); filter: drop-shadow(0 0 10px rgba(255,255,255,.14)) drop-shadow(0 8px 14px rgba(0,0,0,.3)); animation: bob 2.8s ease-in-out infinite; pointer-events: none; }
 .brandbadge { position: absolute; left: 63%; top: 60%; width: 11%; aspect-ratio: 1; border-radius: 50%; padding: 2.2%; box-shadow: 0 0 0 2px var(--orca-card), 0 4px 10px rgba(0,0,0,.3); pointer-events: none; }
 .brandbadge.claude { background: #f4ede4; }
-.brandbadge.codex { background: #ffffff; }
+.brandbadge.codex, .brandbadge.cursor { background: #ffffff; }
 .prov img { width: 18px; height: 18px; border-radius: 50%; padding: 2px; }
 .brandmini.claude { background: #f4ede4; }
-.brandmini.codex { background: #ffffff; }
+.brandmini.codex, .brandmini.cursor { background: #ffffff; }
 .est { font-size: 12px; color: var(--orca-muted-foreground); justify-self: stretch; text-align: left; }
 .est b { color: var(--orca-foreground); font-weight: 700; }
 .compact .est { font-size: 10.5px; line-height: 1.3; }
@@ -250,7 +251,7 @@ export function mount(root: HTMLElement, mode: Mode) {
   head.append(brand, refresh)
 
   const dials = el('div', 'dials')
-  const states: DialState[] = (['claude', 'codex'] as Prov[]).map((prov) => {
+  const states: DialState[] = (['claude', 'codex', 'cursor'] as Prov[]).map((prov) => {
     const card = el('div', 'card dial')
     const top = el('div', 'prov')
     const dot = el('span', 'dot')
@@ -357,6 +358,8 @@ export function mount(root: HTMLElement, mode: Mode) {
       const split = el('div', 'muted')
       split.textContent = `Claude ${usd(c.last30.claude)}${s.plans.claudeUsd ? ` (${ratio(c.last30.claude, s.plans.claudeUsd)})` : ''} · Codex ${usd(c.last30.codex)}${s.plans.codexUsd ? ` (${ratio(c.last30.codex, s.plans.codexUsd)})` : ''}`
       hero.append(split)
+      const cm = s.limits?.cursor?.monthly
+      if (cm) hero.append(el('div', 'muted', `Cursor: ${Math.round(cm.usedPercent)}% of the monthly plan used. Cursor keeps no token counts on disk, so it has no API price here.`))
       const share = el('button', 'btn share', 'Save the PNG card')
       share.type = 'button'
       share.title = 'A 1080×1350 trading card with your multiplier and the orcas, for social media'
@@ -550,8 +553,11 @@ export function mount(root: HTMLElement, mode: Mode) {
     stamp.textContent = `at ${clock(s.now)}${s.cost.scanning ? ' · reading logs…' : ''}`
     for (const d of states) {
       const lim = s.limits?.[d.prov] ?? null
-      const w5 = lim?.session ?? null
-      const w7 = lim?.weekly ?? null
+      // Cursor has a single monthly window: it takes the main ring, with no second one.
+      const w5 = (d.prov === 'cursor' ? lim?.monthly : lim?.session) ?? null
+      const w7 = d.prov === 'cursor' ? null : (lim?.weekly ?? null)
+      const wl = d.prov === 'cursor' ? 'month' : '5 h'
+      d.wrap.parentElement!.hidden = d.prov === 'cursor' && !lim
       d.to = target(w5, w7, s.now)
       d.t0 = performance.now()
       d.v5 = verdict(w5, s.now)
@@ -568,13 +574,13 @@ export function mount(root: HTMLElement, mode: Mode) {
       d.mascot.title = !open.length ? 'No sessions open' : busy ? `${open.length} sessions open` : 'Sessions open, none working'
       const guess = (v: typeof d.v5, w: typeof w5, label: string) =>
         !w ? '' : v.word === 'SLOW DOWN' && v.wallAt ? `${label}: <b>runs out ${w.windowMinutes <= 360 ? `at ${clock(v.wallAt)}` : `in ${duration(v.wallAt - s.now)}`}</b>` : `${label} <b>${Math.round(Math.min(100, v.forecast))}%</b> at reset`
-      const g5 = guess(d.v5, w5, '5 h')
+      const g5 = guess(d.v5, w5, wl)
       const g7 = guess(v7, w7, '7 d')
       est.innerHTML = g5 || g7 ? `At this pace: ${[g5, g7].filter(Boolean).join(' · ')}` : ''
       pct.textContent = w5 ? `${Math.round(w5.usedPercent)}%` : '—'
       word.textContent = w5 ? d.v5.word : lim?.error ? 'no data' : '—'
       word.style.color = VCOLOR[d.v5.word]
-      sub.textContent = w5 ? `5 h · ${d.v5.sub}` : (lim?.error ?? s.limitsError ?? '')
+      sub.textContent = w5 ? `${wl} · ${d.v5.sub}` : (lim?.error ?? s.limitsError ?? '')
       week.replaceChildren()
       if (w7) {
         const p = el('span', 'pill', v7.word)
@@ -582,6 +588,7 @@ export function mount(root: HTMLElement, mode: Mode) {
         p.style.color = VCOLOR[v7.word]
         week.append(el('span', '', `7 d ${Math.round(w7.usedPercent)}%`), p, el('span', '', `resets in ${duration(w7.resetsAt - s.now)}`))
       }
+      if (lim?.buckets?.length) week.append(...lim.buckets.map((b) => el('span', '', `${b.name} ${Math.round(b.usedPercent)}%`)))
       if (d.prov === 'codex' && lim?.resetCredits) week.append(el('span', '', `· ${lim.resetCredits.available} reset credits`))
       // The orbit: sessions as big orcas, their subagents as a small pod around them.
       // Default view: only sessions at work; expanded: every session of this provider.

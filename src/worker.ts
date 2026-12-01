@@ -76,7 +76,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         }
         for (const a of agents) {
           const kind = (a.agent ?? '').toLowerCase()
-          const provider = kind.includes('claude') ? 'claude' : kind.includes('codex') ? 'codex' : 'other'
+          const provider = kind.includes('claude') ? 'claude' : kind.includes('codex') ? 'codex' : kind.includes('cursor') ? 'cursor' : 'other'
           const key = a.terminalId ?? `${w.id}:${a.title ?? ''}`
           const idle = Date.now() - a.stateStartedAt
           const hour = 3_600_000

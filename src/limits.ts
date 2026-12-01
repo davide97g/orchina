@@ -16,11 +16,14 @@ export interface ProviderLimits {
   status: string
   error: string | null
   resetCredits?: { available: number; nextExpiresAt: number | null }
+  monthly?: Window | null // Cursor bills by month
+  buckets?: { name: string; usedPercent: number }[]
 }
 
 export interface Limits {
   claude: ProviderLimits | null
   codex: ProviderLimits | null
+  cursor: ProviderLimits | null
   readAt: number
 }
 
@@ -56,6 +59,8 @@ export function parse(raw: string, now = Date.now()): Limits {
     const out: ProviderLimits = {
       session: win(v.session),
       weekly: win(v.weekly),
+      monthly: win(v.monthly),
+      buckets: Array.isArray(v.buckets) ? v.buckets.filter((b: any) => typeof b?.usedPercent === 'number').map((b: any) => ({ name: String(b.name ?? ''), usedPercent: b.usedPercent })) : undefined,
       plan: typeof v.planType === 'string' ? v.planType : null,
       status: String(v.status ?? 'unknown'),
       error: typeof v.error === 'string' ? v.error : null
@@ -66,7 +71,8 @@ export function parse(raw: string, now = Date.now()): Limits {
     }
     return out
   }
-  return { claude: one(rl.claude), codex: one(rl.codex), readAt: now }
+  const cursor = one(rl.cursor)
+  return { claude: one(rl.claude), codex: one(rl.codex), cursor: cursor && cursor.status === 'ok' && cursor.monthly ? cursor : null, readAt: now }
 }
 
 export async function readLimits(): Promise<Limits> {

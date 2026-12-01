@@ -37,3 +37,4 @@ moods = ['hungry', 'content', 'panic', 'sleep']
 cut_sheet('art/raw2/orca-claude.png', 2, 2, [f'claude-{m}' for m in moods], 'assets')
 cut_sheet('art/raw2/orca-codex.png', 2, 2, [f'codex-{m}' for m in moods], 'assets')
 cut_sheet('art/raw2/pod.png', 3, 2, [f'pod-{i}' for i in range(6)], 'assets', size=160)
+cut_sheet('art/raw5/orca-cursor.png', 2, 2, [f'cursor-{m}' for m in moods], 'assets')
