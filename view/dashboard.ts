@@ -14,6 +14,7 @@ const COLORS: Record<Prov, string> = { claude: '#D97757', codex: '#e9ecf1' }
 const SKIN: Record<Prov, string> = { claude: 'claude', codex: 'codex' }
 const LABEL: Record<Prov, string> = { claude: 'Claude', codex: 'Codex' }
 const VCOLOR: Record<string, string> = { SPINGI: '#f5b941', 'IN RITMO': '#4fd1a0', RALLENTA: '#ff6b6b', FERMO: '#ff6b6b', '—': 'var(--orca-muted-foreground)' }
+const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>'
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const CSS = `
@@ -85,7 +86,23 @@ body { background: var(--orca-background); color: var(--orca-foreground); font-f
 .dot { width: 9px; height: 9px; border-radius: 50%; }
 .money { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px; align-items: center; }
 .compact .money { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-.hero { display: grid; gap: 4px; }
+.hero { display: grid; gap: 8px; }
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tile { display: grid; gap: 2px; align-content: start; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--orca-foreground) 5%, transparent); border: 1px solid var(--orca-border); min-width: 0; }
+.tile.hot { background: color-mix(in srgb, #D97757 16%, transparent); border-color: color-mix(in srgb, #D97757 45%, transparent); }
+.tl { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--orca-muted-foreground); }
+.tv { font-size: 40px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.tile.hot .tv { color: #ec8a6a; }
+.tx { font-size: 18px; font-weight: 800; color: #f5b941; }
+.tn { font-size: 11.5px; color: var(--orca-muted-foreground); }
+.compact .tv { font-size: 26px; }
+.compact .tx { font-size: 14px; }
+.compact .tile { padding: 10px; border-radius: 12px; }
+.trash { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 3px 6px; border: 1px solid var(--orca-border); background: transparent; color: var(--orca-muted-foreground); cursor: pointer; }
+.trash svg { width: 13px; height: 13px; }
+.trash:hover, .trash:focus-visible { color: #ff6b6b; border-color: #ff6b6b; }
+.trash.danger { background: #ff6b6b; border-color: #ff6b6b; color: #fff; padding: 3px 8px; }
+.trash:disabled { opacity: .6; cursor: default; }
 .hero .big { font-size: 64px; font-weight: 900; letter-spacing: -0.04em; line-height: .95; background: linear-gradient(90deg, #D97757, #f5b941 55%, #e9ecf1); -webkit-background-clip: text; background-clip: text; color: transparent; font-variant-numeric: tabular-nums; }
 .compact .hero .big { font-size: 40px; }
 .hero .line { font-size: 15px; }
@@ -226,18 +243,21 @@ export function mount(root: HTMLElement, mode: Mode) {
     if (!c.ready) {
       hero.append(el('div', 'big', '…'), el('div', 'line muted', 'Leggo le trascrizioni di Claude Code e Codex (la prima volta ci vuole circa mezzo minuto).'))
     } else {
-      hero.append(el('div', 'big', r ?? usd(month)))
-      const line = el('div', 'line')
-      if (r) line.innerHTML = `<b>${usd(month)}</b> a prezzi API in 30 giorni, con <b>${usd(plan)}</b> al mese di abbonamento`
-      else line.innerHTML = `<b>${usd(month)}</b> a prezzi API negli ultimi 30 giorni`
-      hero.append(line)
+      const pace = ((c.last7.claude + c.last7.codex) / 7) * 30
+      const tiles = el('div', 'tiles')
+      const tile = (label: string, value: number, x: string | null, note: string, hot = false) => {
+        const t = el('div', `tile${hot ? ' hot' : ''}`)
+        t.append(el('span', 'tl', label), el('span', 'tv', usd(value)))
+        if (x) t.append(el('span', 'tx', `${x} l'abbonamento`))
+        t.append(el('span', 'tn', note))
+        tiles.append(t)
+      }
+      tile('Ultimi 30 giorni', month, r, plan ? `a prezzi API, con ${usd(plan)} al mese` : 'a prezzi API', true)
+      tile('Se continui così', pace, ratio(pace, plan), 'in 30 giorni, al ritmo degli ultimi 7')
+      hero.append(tiles)
       const split = el('div', 'muted')
       split.textContent = `Claude ${usd(c.last30.claude)}${s.plans.claudeUsd ? ` (${ratio(c.last30.claude, s.plans.claudeUsd)})` : ''} · Codex ${usd(c.last30.codex)}${s.plans.codexUsd ? ` (${ratio(c.last30.codex, s.plans.codexUsd)})` : ''}`
       hero.append(split)
-      const pace = ((c.last7.claude + c.last7.codex) / 7) * 30
-      const est = el('div', 'line')
-      est.innerHTML = `Se continui così: <b>${usd(pace)}</b> in 30 giorni${plan ? ` · <b>${ratio(pace, plan)}</b>` : ''} <span class="muted">(ritmo degli ultimi 7 giorni)</span>`
-      hero.append(est)
       if (!plan) hero.append(el('div', 'warn', 'Imposta il prezzo mensile di Claude e Codex in Impostazioni › Plugin › Orchina per vedere il moltiplicatore.'))
     }
     const side = el('div', 'rows')
@@ -290,7 +310,7 @@ export function mount(root: HTMLElement, mode: Mode) {
       const bin = el('button', 'bin')
       bin.type = 'button'
       bin.title = 'Chiude tutte le sessioni dimenticate: le conversazioni restano nella cronologia'
-      const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>'
+      const icon = TRASH
       const idle = () => (bin.innerHTML = `${icon}<span>${closable.length}</span>`)
       idle()
       bin.setAttribute('aria-label', `Chiudi ${closable.length} sessioni dimenticate`)
@@ -355,36 +375,38 @@ export function mount(root: HTMLElement, mode: Mode) {
       const acts = el('span', 'acts')
       acts.append(st)
       if (a.closable) {
-        const btn = el('button', 'mini', 'Chiudi')
+        const btn = el('button', 'trash')
         btn.type = 'button'
-        btn.title = 'Chiude la sessione: la conversazione resta nella cronologia e si può riprendere'
+        btn.innerHTML = TRASH
+        btn.title = 'Chiudi la sessione: la conversazione resta nella cronologia e si può riprendere'
+        btn.setAttribute('aria-label', `Chiudi ${a.name}`)
         let armed = false
         let disarm: ReturnType<typeof setTimeout> | undefined
         btn.addEventListener('click', async () => {
           if (!armed) {
             armed = true
-            btn.textContent = 'Sicuro?'
+            btn.innerHTML = `${TRASH}<span>Sicuro?</span>`
             btn.classList.add('danger')
             disarm = setTimeout(() => {
               armed = false
-              btn.textContent = 'Chiudi'
+              btn.innerHTML = TRASH
               btn.classList.remove('danger')
             }, 4000)
             return
           }
           clearTimeout(disarm)
           btn.disabled = true
-          btn.textContent = 'Chiudo…'
+          btn.innerHTML = `${TRASH}<span>Chiudo…</span>`
           try {
             const r = await orca.plugin.request('orchina.close', { key: a.key }, { timeoutMs: 20_000 })
             if (r.closed) row.remove()
             else {
-              btn.textContent = r.reason ?? 'Non chiusa'
+              btn.innerHTML = `${TRASH}<span>${r.reason ?? 'Non chiusa'}</span>`
               btn.title = r.reason ?? ''
               btn.disabled = false
             }
           } catch (e) {
-            btn.textContent = 'Errore'
+            btn.innerHTML = `${TRASH}<span>Errore</span>`
             btn.title = String((e as Error)?.message ?? e)
           }
         })
