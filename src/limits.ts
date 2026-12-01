@@ -17,7 +17,7 @@ export interface ProviderLimits {
   error: string | null
   resetCredits?: { available: number; nextExpiresAt: number | null }
   monthly?: Window | null // Cursor bills by month
-  buckets?: { name: string; usedPercent: number }[]
+  buckets?: { name: string; usedPercent: number }[] | null
 }
 
 export interface Limits {
@@ -60,7 +60,7 @@ export function parse(raw: string, now = Date.now()): Limits {
       session: win(v.session),
       weekly: win(v.weekly),
       monthly: win(v.monthly),
-      buckets: Array.isArray(v.buckets) ? v.buckets.filter((b: any) => typeof b?.usedPercent === 'number').map((b: any) => ({ name: String(b.name ?? ''), usedPercent: b.usedPercent })) : undefined,
+      buckets: Array.isArray(v.buckets) ? v.buckets.filter((b: any) => typeof b?.usedPercent === 'number').map((b: any) => ({ name: String(b.name ?? ''), usedPercent: b.usedPercent })) : null,
       plan: typeof v.planType === 'string' ? v.planType : null,
       status: String(v.status ?? 'unknown'),
       error: typeof v.error === 'string' ? v.error : null
