@@ -278,61 +278,227 @@ function loadImg(src: string): Promise<HTMLImageElement> {
   })
 }
 
-export async function shareCard(s: Snapshot): Promise<string> {
+/** Draws the share card: a collectible "orca card" (1080x1350). The subscription price never
+ *  appears, only the multiplier and the API-priced dollars. */
+export async function drawCard(s: Snapshot): Promise<HTMLCanvasElement> {
   const W = 1080
   const H = 1350
   const cv = document.createElement('canvas')
   cv.width = W
   cv.height = H
   const g = cv.getContext('2d')!
-  const bg = g.createRadialGradient(W * 0.5, 0, 50, W * 0.5, H * 0.4, H)
-  bg.addColorStop(0, '#2a1d18')
-  bg.addColorStop(0.55, '#121318')
-  bg.addColorStop(1, '#0b0c10')
-  g.fillStyle = bg
-  g.fillRect(0, 0, W, H)
-  const font = (w: number, px: number) => `${w} ${px}px ui-rounded, "SF Pro Rounded", system-ui, sans-serif`
+  const F = (w: number, px: number) => `${w} ${px}px ui-rounded, "SF Pro Rounded", system-ui, sans-serif`
   const c = s.cost
   const month = c.last30.claude + c.last30.codex
   const plan = s.plans.claudeUsd + s.plans.codexUsd
-  const r = ratio(month, plan)
+  const mult = plan ? month / plan : 0
+  const pace = ((c.last7.claude + c.last7.codex) / 7) * 30
   const [claude, codex, ...pod] = await Promise.all([
     loadImg(asset('claude-hungry')),
     loadImg(asset('codex-content')),
     ...[0, 1, 2, 3, 4, 5].map((i) => loadImg(asset(`pod-${i}`)))
   ])
+  // Illustrated layers drawn by Codex image gen; the card falls back to drawn shapes without them.
+  const [art, foil] = await Promise.all([loadImg(asset('card-art', 'jpg')).catch(() => null), loadImg(asset('holo-foil', 'jpg')).catch(() => null)])
+  const cover = (img: HTMLImageElement, x: number, y: number, w: number, h: number) => {
+    const k = Math.max(w / img.width, h / img.height)
+    const sw = w / k
+    const sh = h / k
+    g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h)
+  }
+
+  // the table the card lies on
+  const bg = g.createLinearGradient(0, 0, W, H)
+  bg.addColorStop(0, '#0d1424')
+  bg.addColorStop(1, '#07090f')
+  g.fillStyle = bg
+  g.fillRect(0, 0, W, H)
+
+  // holographic frame
+  const X = 70, Y = 70, CW = W - 140, CH = H - 140
+  const holo = g.createLinearGradient(X, Y, X + CW, Y + CH)
+  holo.addColorStop(0, '#D97757')
+  holo.addColorStop(0.3, '#f5b941')
+  holo.addColorStop(0.55, '#9be7d8')
+  holo.addColorStop(0.78, '#b9a6ff')
+  holo.addColorStop(1, '#D97757')
+  g.save()
+  g.shadowColor = 'rgba(245,185,65,.35)'
+  g.shadowBlur = 60
+  g.fillStyle = holo
+  g.beginPath()
+  g.roundRect(X, Y, CW, CH, 44)
+  g.fill()
+  g.restore()
+  if (foil) {
+    g.save()
+    g.beginPath()
+    g.roundRect(X, Y, CW, CH, 44)
+    g.clip()
+    cover(foil, X, Y, CW, CH)
+    g.restore()
+  }
+  const IX = X + 18, IY = Y + 18, IW = CW - 36, IH = CH - 36
+  const inner = g.createLinearGradient(0, IY, 0, IY + IH)
+  inner.addColorStop(0, '#1b1a22')
+  inner.addColorStop(1, '#121219')
+  g.fillStyle = inner
+  g.beginPath()
+  g.roundRect(IX, IY, IW, IH, 30)
+  g.fill()
+
+  // header: name + rarity
+  const pad = 44
+  g.textBaseline = 'alphabetic'
   g.textAlign = 'left'
   g.fillStyle = '#f5b941'
-  g.font = font(800, 34)
-  g.fillText('TOKENMAXXING', 80, 120)
-  g.fillStyle = '#eceef5'
-  g.font = font(800, 54)
-  g.fillText('Il mio abbonamento vale', 80, 200)
-  const grad = g.createLinearGradient(80, 0, 900, 0)
-  grad.addColorStop(0, '#D97757')
-  grad.addColorStop(1, '#f5b941')
-  g.fillStyle = grad
-  g.font = font(900, 300)
-  g.fillText(r ?? usd(month), 64, 480)
-  g.fillStyle = '#eceef5'
-  g.font = font(700, 46)
-  g.fillText(`${usd(month)} di API in 30 giorni`, 80, 570)
-  g.fillStyle = '#8a90a2'
-  g.font = font(500, 34)
-  g.fillText(plan ? `con ${usd(plan)} al mese di abbonamento` : 'a prezzi di listino', 80, 625)
-  g.fillText(`Claude ${usd(c.last30.claude)} · Codex ${usd(c.last30.codex)}`, 80, 675)
-  g.drawImage(claude, 120, 760, 400, 400)
-  g.drawImage(codex, 560, 800, 360, 360)
-  const spots = [[60, 1150], [250, 1190], [450, 1170], [650, 1200], [840, 1160], [930, 700]]
-  pod.forEach((img, i) => g.drawImage(img, spots[i][0], spots[i][1], 130, 130))
-  g.fillStyle = '#8a90a2'
-  g.font = font(600, 28)
+  g.font = F(800, 26)
+  g.fillText('TOKENMAXXING · 30 GIORNI', IX + pad, IY + 64)
+  g.fillStyle = '#f3f1ec'
+  g.font = F(900, 54)
+  g.fillText('Orca Tokenmaxxer', IX + pad, IY + 124)
+  const stars = mult >= 30 ? 5 : mult >= 20 ? 4 : mult >= 10 ? 3 : mult >= 4 ? 2 : 1
   g.textAlign = 'right'
-  g.fillText(`Orchina · plugin per Orca · ${new Date(s.now).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}`, W - 70, H - 50)
+  g.font = F(900, 40)
+  for (let i = 0; i < 5; i++) {
+    g.fillStyle = i < stars ? '#f5b941' : 'rgba(255,255,255,.14)'
+    g.fillText('★', IX + IW - pad - (4 - i) * 44, IY + 120)
+  }
+
+  // art window: the ocean with the two orcas and the pod
+  const AX = IX + pad, AY = IY + 156, AW = IW - pad * 2, AH = 470
+  g.save()
+  g.beginPath()
+  g.roundRect(AX, AY, AW, AH, 26)
+  g.clip()
+  if (art) cover(art, AX, AY, AW, AH)
+  else {
+  const sea = g.createLinearGradient(0, AY, 0, AY + AH)
+  sea.addColorStop(0, '#5fc7d9')
+  sea.addColorStop(0.45, '#2a7fb8')
+  sea.addColorStop(1, '#173a78')
+  g.fillStyle = sea
+  g.fillRect(AX, AY, AW, AH)
+  // light rays and waves
+  g.globalAlpha = 0.12
+  g.fillStyle = '#ffffff'
+  for (let i = 0; i < 5; i++) {
+    g.beginPath()
+    const x = AX + 80 + i * 190
+    g.moveTo(x, AY)
+    g.lineTo(x + 70, AY)
+    g.lineTo(x - 60, AY + AH)
+    g.lineTo(x - 150, AY + AH)
+    g.closePath()
+    g.fill()
+  }
+  g.globalAlpha = 0.35
+  g.strokeStyle = '#ffffff'
+  g.lineWidth = 3
+  for (let row = 0; row < 2; row++) {
+    g.beginPath()
+    for (let x = 0; x <= AW; x += 8) {
+      const y = AY + 34 + row * 26 + Math.sin((x / AW) * Math.PI * 6 + row) * 6
+      if (x === 0) g.moveTo(AX + x, y)
+      else g.lineTo(AX + x, y)
+    }
+    g.stroke()
+  }
+  g.globalAlpha = 1
+  // bubbles
+  let seed = 11
+  const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280)
+  for (let i = 0; i < 26; i++) {
+    const r = 4 + rnd() * 12
+    g.beginPath()
+    g.arc(AX + rnd() * AW, AY + 80 + rnd() * (AH - 100), r, 0, Math.PI * 2)
+    g.strokeStyle = 'rgba(255,255,255,.55)'
+    g.lineWidth = 2
+    g.stroke()
+  }
+  const podSpots: [number, number, number][] = [[0.04, 0.18, 120], [0.8, 0.12, 110], [0.86, 0.62, 120], [0.03, 0.66, 115], [0.42, 0.04, 95], [0.62, 0.78, 100]]
+  pod.forEach((img, i) => {
+    const [px, py, sz] = podSpots[i]
+    g.drawImage(img, AX + px * AW, AY + py * AH, sz, sz)
+  })
+  g.drawImage(claude, AX + AW * 0.13, AY + AH * 0.2, 380, 380)
+  g.drawImage(codex, AX + AW * 0.5, AY + AH * 0.28, 330, 330)
+  }
+  g.restore()
+  g.strokeStyle = 'rgba(255,255,255,.18)'
+  g.lineWidth = 2
+  g.beginPath()
+  g.roundRect(AX, AY, AW, AH, 26)
+  g.stroke()
+
+  // type line
+  let y = AY + AH + 44
+  g.textAlign = 'left'
+  g.fillStyle = '#a7abb8'
+  g.font = F(600, 24)
+  g.fillText('Tipo: Claude + Codex  ·  Habitat: Orca', AX, y)
+
+  // power: the multiplier
+  y += 138
+  const power = mult ? `×${mult >= 10 ? Math.round(mult) : mult.toFixed(1).replace('.', ',')}` : usd(month)
+  const pg = g.createLinearGradient(AX, 0, AX + 520, 0)
+  pg.addColorStop(0, '#ec8a6a')
+  pg.addColorStop(1, '#f5b941')
+  g.fillStyle = pg
+  g.font = F(900, 156)
+  g.fillText(power, AX - 6, y)
+  const pw = g.measureText(power).width
+  g.fillStyle = '#f3f1ec'
+  g.font = F(800, 34)
+  g.fillText(mult ? 'volte' : 'di API', AX + pw + 20, y - 68)
+  g.fillText(mult ? 'l’abbonamento' : 'in 30 giorni', AX + pw + 20, y - 26)
+
+  // moves / stats
+  y += 34
+  const rowStat = (label: string, value: string, frac: number | null, color: string) => {
+    g.fillStyle = 'rgba(255,255,255,.06)'
+    g.beginPath()
+    g.roundRect(AX, y, AW, 58, 16)
+    g.fill()
+    if (frac != null) {
+      g.fillStyle = color
+      g.globalAlpha = 0.28
+      g.beginPath()
+      g.roundRect(AX, y, Math.max(16, AW * frac), 58, 16)
+      g.fill()
+      g.globalAlpha = 1
+    }
+    g.fillStyle = '#f3f1ec'
+    g.font = F(700, 28)
+    g.textAlign = 'left'
+    g.fillText(label, AX + 22, y + 39)
+    g.textAlign = 'right'
+    g.font = F(900, 30)
+    g.fillText(value, AX + AW - 22, y + 39)
+    g.textAlign = 'left'
+    y += 68
+  }
+  const tot = Math.max(0.01, month)
+  rowStat('Valore a prezzi API', usd(month), null, '#f5b941')
+  rowStat('Claude', usd(c.last30.claude), c.last30.claude / tot, '#D97757')
+  rowStat('Codex', usd(c.last30.codex), c.last30.codex / tot, '#e9ecf1')
+  if (plan) rowStat('Se continuo così', `×${Math.round(pace / plan)}`, null, '#f5b941')
+
+  // footer, on the card's own dark panel so it always reads
+  g.fillStyle = '#8f93a3'
+  g.font = F(600, 22)
+  g.textAlign = 'left'
+  g.fillText('Orchina · plugin per Orca', IX + pad, IY + IH - 34)
+  g.textAlign = 'right'
+  g.fillText(new Date(s.now).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }), IX + IW - pad, IY + IH - 34)
+  return cv
+}
+
+export async function shareCard(s: Snapshot): Promise<string> {
+  const cv = await drawCard(s)
   const blob: Blob = await new Promise((res) => cv.toBlob((b) => res(b!), 'image/png'))
   const data = await blob.arrayBuffer()
-  const save = (orca as unknown as { files?: { saveAs(o: { suggestedName: string; mimeType: string; data: ArrayBuffer }): Promise<{ status: string }> } }).files
-  if (!save) return 'Salvataggio non disponibile qui'
-  const out = await save.saveAs({ suggestedName: `orchina-tokenmaxxing-${new Date(s.now).toISOString().slice(0, 10)}.png`, mimeType: 'image/png', data })
+  if (!orca.files) return 'Salvataggio non disponibile qui'
+  const out = await orca.files.saveAs({ suggestedName: `orchina-tokenmaxxing-${new Date(s.now).toISOString().slice(0, 10)}.png`, mimeType: 'image/png', data })
   return out.status === 'saved' ? 'Salvata' : 'Annullato'
 }

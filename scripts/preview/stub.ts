@@ -6,7 +6,16 @@ const snap = await (await fetch('./snapshot.json')).json()
     on: () => ({ dispose() {} })
   }
 }
-const mode = new URLSearchParams(location.search).get('mode') === 'compact' ? 'compact' : 'big'
+const q = new URLSearchParams(location.search).get('mode')
+if (q === 'card') {
+  const { drawCard } = await import('../../view/extras')
+  const cv = await drawCard(snap)
+  cv.style.cssText = 'width:540px;display:block'
+  document.body.style.margin = '0'
+  document.body.append(cv)
+  throw new Error('card only')
+}
+const mode = q === 'compact' ? 'compact' : 'big'
 if (mode === 'compact') document.body.style.cssText = 'width:360px;outline:1px dashed #444'
 const { mount } = await import('../../view/dashboard')
 mount(document.body, mode)
