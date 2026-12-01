@@ -4,6 +4,8 @@ An [Orca](https://www.onorca.dev) plugin that shows your coding-agent subscripti
 the Claude, Codex and Cursor usage windows as dials, your agent sessions and their subagents
 swimming in orbit, and what your subscription is worth at API prices.
 
+**[orchina.davideghiotto.it](https://orchina.davideghiotto.it)**
+
 ![Orchina in Orca: Claude, Codex and Cursor dials, sessions in orbit, Tokenmaxxing](docs/dashboard.jpg)
 
 ## What you get
@@ -45,11 +47,11 @@ swimming in orbit, and what your subscription is worth at API prices.
 
 Needs Orca **1.4.259** or newer (desktop app).
 
-In Orca: **Settings › Plugins › Add plugin › From a Git URL**, paste this repository's URL, and
-approve. Or from a terminal:
+In Orca: **Settings › Plugins › Add plugin › From a Git URL**, paste
+`https://github.com/davide97g/orchina`, and approve. Or from a terminal:
 
 ```sh
-orca plugin install <owner>/orchina
+orca plugin install davide97g/orchina
 ```
 
 Then:

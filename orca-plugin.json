@@ -5,9 +5,12 @@
   "version": "1.0.0",
   "description": "Kawaii orca dials for your Claude, Codex and Cursor usage windows, your agent sessions and subagents in orbit, and what your subscription is worth at API prices.",
   "author": {
-    "name": "Davide Ghiotto"
+    "name": "Davide Ghiotto",
+    "url": "https://github.com/davide97g"
   },
   "license": "MIT",
+  "repository": "https://github.com/davide97g/orchina",
+  "homepage": "https://orchina.davideghiotto.it",
   "icon": "assets/pod-4.png",
   "screenshots": [
     {
