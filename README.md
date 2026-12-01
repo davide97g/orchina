@@ -47,6 +47,10 @@ swimming in orbit, and what your subscription is worth at API prices.
 
 Needs Orca **1.4.259** or newer (desktop app).
 
+**One click:** with Orca open, open
+[`orca://plugins/davide97g.orchina?catalog=https://github.com/davide97g/orchina.git`](orca://plugins/davide97g.orchina?catalog=https://github.com/davide97g/orchina.git)
+(this repository is its own catalog, `orca-catalog.json`). Orca shows the install page.
+
 In Orca: **Settings › Plugins › Add plugin › From a Git URL**, paste
 `https://github.com/davide97g/orchina`, and approve. Or from a terminal:
 
