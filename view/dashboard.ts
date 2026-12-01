@@ -278,7 +278,7 @@ export function mount(root: HTMLElement, mode: Mode) {
     const plan = s.plans.claudeUsd + s.plans.codexUsd
     const r = ratio(month, plan)
     moneyHead.replaceChildren()
-    const ht = el('span', 'acctitle', mode === 'compact' ? 'Quanto vale' : 'Quanto vale il tuo abbonamento')
+    const ht = el('span', 'acctitle', 'Tokenmaxxing')
     const hv = el('span', 'accval')
     if (c.ready) {
       hv.append(el('b', '', usd(month)))
