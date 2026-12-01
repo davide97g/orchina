@@ -140,16 +140,16 @@ export function accordion(id: string, mode: Mode, bodyClass: string, defaultOpen
 
 // ---- where and when -------------------------------------------------------------------
 
-const DAYS = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom']
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 export function renderInsights(acc: Accordion, s: Snapshot, range: { v: 7 | 30 }, rerender: () => void) {
   const ins = s.insights
   const list = ins ? (range.v === 7 ? ins.projects7 : ins.projects30) : []
   const top = list[0]
-  acc.setHead('Dove e quando', top ? [el('b', 'accsub', top.name), el('span', 'accx', usd(top.usd))] : [el('span', 'muted', '…')])
+  acc.setHead('Where and when', top ? [el('b', 'accsub', top.name), el('span', 'accx', usd(top.usd))] : [el('span', 'muted', '…')])
   acc.body.replaceChildren()
   if (!ins) {
-    acc.body.append(el('div', 'muted', 'Leggo le trascrizioni…'))
+    acc.body.append(el('div', 'muted', 'Reading the transcripts…'))
     return
   }
   // projects
@@ -157,7 +157,7 @@ export function renderInsights(acc: Accordion, s: Snapshot, range: { v: 7 | 30 }
   const sh = el('div', 'sh')
   const tabs = el('div', 'tabs')
   for (const v of [7, 30] as const) {
-    const b = el('button', '', `${v} giorni`)
+    const b = el('button', '', `${v} days`)
     b.type = 'button'
     b.setAttribute('aria-pressed', String(range.v === v))
     b.addEventListener('click', () => {
@@ -166,7 +166,7 @@ export function renderInsights(acc: Accordion, s: Snapshot, range: { v: 7 | 30 }
     })
     tabs.append(b)
   }
-  sh.append(el('b', '', 'Progetti'), tabs)
+  sh.append(el('b', '', 'Projects'), tabs)
   p.append(sh)
   const max = Math.max(0.01, ...list.map((x) => x.usd))
   const prj = el('div', 'prj')
@@ -177,12 +177,12 @@ export function renderInsights(acc: Accordion, s: Snapshot, range: { v: 7 | 30 }
     bar.append(i)
     prj.append(el('span', 'pn', x.name), el('span', 'pv', usd(x.usd)), bar)
   }
-  if (!list.length) prj.append(el('span', 'muted', 'Niente in questo periodo.'))
+  if (!list.length) prj.append(el('span', 'muted', 'Nothing in this period.'))
   p.append(prj)
   // heatmap
   const h = el('div', 'sect')
   const hh = el('div', 'sh')
-  hh.append(el('b', '', 'Quando consumi · 30 giorni'))
+  hh.append(el('b', '', 'When you spend · 30 days'))
   h.append(hh)
   const grid = el('div', 'heat')
   const hmax = Math.max(0.01, ...ins.heat.flat())
@@ -206,7 +206,7 @@ export function renderInsights(acc: Accordion, s: Snapshot, range: { v: 7 | 30 }
   ins.heat.forEach((row) => row.forEach((v, hr) => (byHour[hr] += v)))
   const total = byHour.reduce((a, b) => a + b, 0)
   const startHr = byHour.findIndex((v, i) => i >= 5 && v > total * 0.02)
-  h.append(el('div', 'heatnote', `Picco: ${DAYS[best.d]} alle ${best.h}:00.${startHr > 0 ? ` Di solito inizi verso le ${startHr}:00: una finestra aperta alle ${Math.max(0, startHr - 2)}:00 si resetta a metà giornata.` : ''}`))
+  h.append(el('div', 'heatnote', `Peak: ${DAYS[best.d]} at ${best.h}:00.${startHr > 0 ? ` You usually start around ${startHr}:00: a window opened at ${Math.max(0, startHr - 2)}:00 resets by midday.` : ''}`))
   acc.body.append(p, h)
 }
 
@@ -220,7 +220,7 @@ export function renderReserve(card: HTMLElement, s: Snapshot, mode: Mode, projec
     card.prepend(top)
   }
   const existing = card.querySelector<HTMLFormElement>(':scope > form')
-  const projSel = existing?.querySelector<HTMLSelectElement>('select[aria-label="Progetto"]')
+  const projSel = existing?.querySelector<HTMLSelectElement>('select[aria-label="Project"]')
   if (projSel && projects && projSel.value === '') {
     projSel.replaceChildren(...projects.map((p) => new Option(p.name, p.id)))
   }
@@ -234,13 +234,13 @@ export function renderReserve(card: HTMLElement, s: Snapshot, mode: Mode, projec
   })
   holder.classList.toggle('hot', !!(hot.length && s.reserve.length))
   const sh = el('div', 'fhead')
-  sh.append(el('h3', '', `Riserva · ${s.reserve.length}`))
+  sh.append(el('h3', '', `Reserve · ${s.reserve.length}`))
   card.append(sh)
   if (hot.length) {
-    const names = hot.map((p) => (p === 'claude' ? 'Claude' : 'Codex')).join(' e ')
-    card.append(el('div', 'res-hint', `${names}: la finestra si resetta entro un'ora con margine. Lancia qualcosa.`))
+    const names = hot.map((p) => (p === 'claude' ? 'Claude' : 'Codex')).join(' and ')
+    card.append(el('div', 'res-hint', `${names}: the window resets within the hour with room left. Launch something.`))
   } else {
-    card.append(el('div', 'muted', 'Lavori da far partire quando una finestra sta per resettarsi con token avanzati.'))
+    card.append(el('div', 'muted', 'Tasks to start when a window is about to reset with tokens left over.'))
   }
   const list = el('div', 'rlist')
   for (const t of s.reserve) {
@@ -249,19 +249,19 @@ export function renderReserve(card: HTMLElement, s: Snapshot, mode: Mode, projec
     tt.append(el('b', '', t.title), el('span', '', `${t.projectName} · ${t.agent === 'claude' ? 'Claude' : 'Codex'}`))
     tt.title = t.prompt
     const ra = el('div', 'ra')
-    const go = el('button', 'go-btn', 'Lancia')
+    const go = el('button', 'go-btn', 'Launch')
     go.type = 'button'
-    go.title = 'Crea un worktree nuovo e avvia l’agent con questo prompt'
+    go.title = 'Creates a new worktree and starts the agent with this prompt'
     go.addEventListener('click', async () => {
       go.disabled = true
-      go.textContent = 'Lancio…'
-      const r = await orca.plugin.request('orchina.reserve.launch', { id: t.id }, { timeoutMs: 60_000 }).catch(() => ({ ok: false, reason: 'Errore' }))
-      go.textContent = r.ok ? 'Partito' : (r.reason ?? 'Errore')
+      go.textContent = 'Launching…'
+      const r = await orca.plugin.request('orchina.reserve.launch', { id: t.id }, { timeoutMs: 60_000 }).catch(() => ({ ok: false, reason: 'Error' }))
+      go.textContent = r.ok ? 'Started' : (r.reason ?? 'Error')
     })
     const del = el('button', 'trash')
     del.type = 'button'
     del.innerHTML = TRASH
-    del.setAttribute('aria-label', `Togli ${t.title}`)
+    del.setAttribute('aria-label', `Remove ${t.title}`)
     del.addEventListener('click', () => void orca.plugin.request('orchina.reserve.remove', { id: t.id }))
     ra.append(go, del)
     it.append(tt, ra)
@@ -273,21 +273,21 @@ export function renderReserve(card: HTMLElement, s: Snapshot, mode: Mode, projec
   const form = el('form', 'rform')
   const prompt = el('textarea')
   prompt.id = `res-prompt-${mode}`
-  prompt.placeholder = 'Cosa deve fare? Es. "Aggiungi i test mancanti a packages/platforms"'
+  prompt.placeholder = 'What should it do? E.g. "Add the missing tests to packages/platforms"'
   prompt.rows = 2
   const row = el('div', 'row2')
   const proj = el('select')
   proj.id = `res-project-${mode}`
-  proj.setAttribute('aria-label', 'Progetto')
+  proj.setAttribute('aria-label', 'Project')
   if (!projects) {
-    proj.append(new Option('Carico i progetti…', ''))
+    proj.append(new Option('Loading projects…', ''))
     loadProjects()
   } else for (const p of projects) proj.append(new Option(p.name, p.id))
   const agent = el('select')
   agent.id = `res-agent-${mode}`
   agent.setAttribute('aria-label', 'Agent')
   agent.append(new Option('Claude', 'claude'), new Option('Codex', 'codex'))
-  const add = el('button', 'btn', 'Aggiungi')
+  const add = el('button', 'btn', 'Add')
   add.type = 'submit'
   row.append(proj, agent, add)
   form.append(prompt, row)
@@ -330,7 +330,7 @@ export async function drawCard(s: Snapshot): Promise<HTMLCanvasElement> {
   const plan = s.plans.claudeUsd + s.plans.codexUsd
   const mult = plan ? month / plan : 0
   const pace = ((c.last7.claude + c.last7.codex) / 7) * 30
-  const x = (v: number) => (v >= 10 ? String(Math.round(v)) : v.toFixed(1).replace('.', ','))
+  const x = (v: number) => (v >= 10 ? String(Math.round(v)) : v.toFixed(1))
   const [art, foil, orcaLogo, ...logos] = await Promise.all([
     loadImg(asset('tcg-art', 'jpg')).catch(() => loadImg(asset('card-art', 'jpg'))),
     loadImg(asset('holo-foil', 'jpg')).catch(() => null),
@@ -426,7 +426,7 @@ export async function drawCard(s: Snapshot): Promise<HTMLCanvasElement> {
   g.fillStyle = ink
   g.font = F(700, 17)
   g.textAlign = 'center'
-  g.fillText('BASE', L + 46, BY + 37)
+  g.fillText('BASIC', L + 46, BY + 37)
   g.textAlign = 'left'
   g.font = F(700, 60)
   g.fillText('Orchina', L, BY + 104)
@@ -447,7 +447,7 @@ export async function drawCard(s: Snapshot): Promise<HTMLCanvasElement> {
   g.fillText(hp, tx - 44, BY + 102)
   const hpw = g.measureText(hp).width
   g.font = F(700, 22)
-  g.fillText('PS', tx - 52 - hpw, BY + 100)
+  g.fillText('HP', tx - 52 - hpw, BY + 100)
 
   // art window with a silver bevel
   const AY = BY + 128
@@ -483,8 +483,8 @@ export async function drawCard(s: Snapshot): Promise<HTMLCanvasElement> {
   g.fillStyle = ink
   g.textAlign = 'center'
   g.font = F(600, 19, true)
-  const tok = c.last30Tokens >= 1e9 ? `${(c.last30Tokens / 1e9).toFixed(1).replace('.', ',')} MLD` : `${Math.round(c.last30Tokens / 1e6)} MLN`
-  g.fillText(`Orca dei token.  Durata: 30 giorni.  Peso: ${tok} di token.`, (L + R) / 2, IY + 23)
+  const tok = c.last30Tokens >= 1e9 ? `${(c.last30Tokens / 1e9).toFixed(1)}B` : `${Math.round(c.last30Tokens / 1e6)}M`
+  g.fillText(`Token Orca.  Length: 30 days.  Weight: ${tok} tokens.`, (L + R) / 2, IY + 23)
 
   // energy symbols: each provider's official mark on its colour
   const ENERGY: Record<string, [string, string]> = { claude: ['#fbf3ea', '#e9d5c2'], codex: ['#ffffff', '#d9dde3'], gemini: ['#f3effa', '#d9cdee'] }
@@ -523,8 +523,8 @@ export async function drawCard(s: Snapshot): Promise<HTMLCanvasElement> {
   }
   // Energy cost follows each provider's share of the 30 days: 1 to 4 symbols.
   const spent = [
-    { k: 'claude', usd: c.last30.claude, plan: s.plans.claudeUsd, name: 'Abbuffata', label: 'Claude' },
-    { k: 'codex', usd: c.last30.codex, plan: s.plans.codexUsd, name: 'Morso di Codex', label: 'Codex' }
+    { k: 'claude', usd: c.last30.claude, plan: s.plans.claudeUsd, name: 'Token Feast', label: 'Claude' },
+    { k: 'codex', usd: c.last30.codex, plan: s.plans.codexUsd, name: 'Codex Bite', label: 'Codex' }
   ]
     .filter((p) => p.usd > 0.005)
     .sort((a, b) => b.usd - a.usd)
@@ -535,7 +535,7 @@ export async function drawCard(s: Snapshot): Promise<HTMLCanvasElement> {
       new Array(n).fill(p.k),
       p.name,
       usd(p.usd),
-      p.plan ? `${p.label}: ×${x(p.usd / p.plan)} il suo abbonamento in 30 giorni.` : `${p.label} a prezzi API in 30 giorni.`
+      p.plan ? `${p.label}: ×${x(p.usd / p.plan)} its subscription in 30 days.` : `${p.label} at API prices in 30 days.`
     )
   }
 
@@ -557,9 +557,9 @@ export async function drawCard(s: Snapshot): Promise<HTMLCanvasElement> {
     g.font = F(700, 23)
     g.fillText(value, cx, y + 30)
   }
-  tri(0, 'debolezza', 'limite 5 ore ×2')
-  tri(1, 'resistenza', 'cache −90%')
-  tri(2, 'costo di ritirata', '★ ★')
+  tri(0, 'weakness', '5-hour limit ×2')
+  tri(1, 'resistance', 'cache −90%')
+  tri(2, 'retreat cost', '★ ★')
 
   // flavor text
   const FY = y + 56
@@ -573,8 +573,8 @@ export async function drawCard(s: Snapshot): Promise<HTMLCanvasElement> {
   g.textAlign = 'left'
   g.font = F(500, 21, true)
   const flavor = plan
-    ? [`Vale ×${x(mult)} l’abbonamento: ${usd(month)} di API in 30 giorni.`, `Se continua così arriverà a ×${x(pace / plan)}. Ama le finestre da 5 ore piene.`]
-    : [`${usd(month)} di API in 30 giorni.`, 'Ama le finestre da 5 ore piene e non spreca un token.']
+    ? [`Worth ×${x(mult)} its subscription: ${usd(month)} of API in 30 days.`, `At this pace it will reach ×${x(pace / plan)}. Loves a full 5-hour window.`]
+    : [`${usd(month)} of API in 30 days.`, 'Loves a full 5-hour window and never wastes a token.']
   g.fillText(flavor[0], L + 18, FY + 38)
   g.fillText(flavor[1], L + 18, FY + 70)
 
@@ -585,7 +585,7 @@ export async function drawCard(s: Snapshot): Promise<HTMLCanvasElement> {
   g.fillText('Illus. Codex image gen', L, BY + BH - 18)
   g.textAlign = 'right'
   const serial = String(Math.min(999, Math.round(mult || 0))).padStart(3, '0')
-  g.fillText(`Orchina · plugin per Orca  ${serial}/100 ★  ${new Date(s.now).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })}`, R, BY + BH - 18)
+  g.fillText(`Orchina · plugin for Orca  ${serial}/100 ★  ${new Date(s.now).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })}`, R, BY + BH - 18)
   return cv
 }
 
@@ -593,7 +593,7 @@ export async function shareCard(s: Snapshot): Promise<string> {
   const cv = await drawCard(s)
   const blob: Blob = await new Promise((res) => cv.toBlob((b) => res(b!), 'image/png'))
   const data = await blob.arrayBuffer()
-  if (!orca.files) return 'Salvataggio non disponibile qui'
+  if (!orca.files) return 'Saving is not available here'
   const out = await orca.files.saveAs({ suggestedName: `orchina-tokenmaxxing-${new Date(s.now).toISOString().slice(0, 10)}.png`, mimeType: 'image/png', data })
-  return out.status === 'saved' ? 'Salvata' : 'Annullato'
+  return out.status === 'saved' ? 'Saved' : 'Cancelled'
 }

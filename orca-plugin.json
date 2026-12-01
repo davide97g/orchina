@@ -45,7 +45,7 @@
     "commands": [
       {
         "id": "orchina.refresh",
-        "title": "Orchina: Aggiorna"
+        "title": "Orchina: Refresh"
       }
     ],
     "statusBarItems": [
@@ -53,7 +53,7 @@
         "id": "orchina",
         "text": "Orchina",
         "icon": "gauge",
-        "tooltip": "Orchina: leggo i limiti…",
+        "tooltip": "Orchina: reading the limits…",
         "command": "orchina.refresh"
       }
     ],
@@ -65,24 +65,24 @@
     "settings": [
       {
         "key": "claudePlanUsd",
-        "title": "Claude: prezzo mensile dell'abbonamento (USD)",
-        "description": "Quanto paghi Claude al mese. Serve per il moltiplicatore (costo API / abbonamento).",
+        "title": "Claude: monthly subscription price (USD)",
+        "description": "What you pay for Claude each month. Used for the multiplier (API cost / subscription).",
         "type": "number",
         "default": 150,
         "minimum": 0
       },
       {
         "key": "codexPlanUsd",
-        "title": "Codex: prezzo mensile dell'abbonamento (USD)",
-        "description": "Quanto paghi ChatGPT/Codex al mese.",
+        "title": "Codex: monthly subscription price (USD)",
+        "description": "What you pay for ChatGPT/Codex each month.",
         "type": "number",
         "default": 30,
         "minimum": 0
       },
       {
         "key": "billingDay",
-        "title": "Giorno di rinnovo",
-        "description": "Il giorno del mese in cui si rinnova l'abbonamento (1-28): il ciclo parte da lì.",
+        "title": "Renewal day",
+        "description": "The day of the month your subscription renews (1-28): the billing cycle starts there.",
         "type": "integer",
         "default": 1,
         "minimum": 1,
@@ -90,8 +90,8 @@
       },
       {
         "key": "staleHours",
-        "title": "Sessione dimenticata dopo (ore)",
-        "description": "Una sessione finita o ferma da più di queste ore compare come dimenticata, con il pulsante per chiuderla.",
+        "title": "Forgotten session after (hours)",
+        "description": "A session done or idle for longer than this shows as forgotten, with a button to close it.",
         "type": "number",
         "default": 2,
         "minimum": 0.5,
@@ -99,8 +99,8 @@
       },
       {
         "key": "alerts",
-        "title": "Avvisi \"usa o perdi\"",
-        "description": "Notifica quando una finestra da 5 ore sta per resettarsi con molto margine, quando stai per finire i token prima del reset e quando un credito reset di Codex sta per scadere.",
+        "title": "\"Use it or lose it\" alerts",
+        "description": "Notifies you when a 5-hour window is about to reset with plenty left, when you are about to run out before the reset, and when a Codex reset credit is about to expire.",
         "type": "boolean",
         "default": true
       }

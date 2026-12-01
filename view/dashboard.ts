@@ -14,7 +14,7 @@ const brandLogo = (prov: 'claude' | 'codex') => new URL(`../assets/brand/${prov}
 const COLORS: Record<Prov, string> = { claude: '#D97757', codex: '#e9ecf1' }
 const SKIN: Record<Prov, string> = { claude: 'claude', codex: 'codex' }
 const LABEL: Record<Prov, string> = { claude: 'Claude', codex: 'Codex' }
-const VCOLOR: Record<string, string> = { SPINGI: '#f5b941', 'IN RITMO': '#4fd1a0', RALLENTA: '#ff6b6b', FERMO: '#ff6b6b', '—': 'var(--orca-muted-foreground)' }
+const VCOLOR: Record<string, string> = { PUSH: '#f5b941', 'ON PACE': '#4fd1a0', 'SLOW DOWN': '#ff6b6b', MAXED: '#ff6b6b', '—': 'var(--orca-muted-foreground)' }
 const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>'
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -245,7 +245,7 @@ export function mount(root: HTMLElement, mode: Mode) {
   brand.append(logo, el('b', '', 'Orchina'))
   const stamp = el('span', 'muted')
   brand.append(stamp)
-  const refresh = el('button', 'btn', 'Aggiorna')
+  const refresh = el('button', 'btn', 'Refresh')
   refresh.type = 'button'
   head.append(brand, refresh)
 
@@ -262,8 +262,8 @@ export function mount(root: HTMLElement, mode: Mode) {
     const exp = el('button', 'btn exp')
     exp.type = 'button'
     exp.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>'
-    exp.title = 'Espandi: tutte le sessioni e i subagenti'
-    exp.setAttribute('aria-label', `Espandi ${LABEL[prov]}`)
+    exp.title = 'Expand: every session and subagent'
+    exp.setAttribute('aria-label', `Expand ${LABEL[prov]}`)
     top.append(exp)
     void dot
     const wrap = el('div', 'stagewrap')
@@ -291,7 +291,7 @@ export function mount(root: HTMLElement, mode: Mode) {
       st.expanded = !st.expanded
       card.classList.toggle('expanded', st.expanded)
       exp.innerHTML = st.expanded ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>'
-      exp.title = st.expanded ? 'Riduci' : 'Espandi: tutte le sessioni e i subagenti'
+      exp.title = st.expanded ? 'Collapse' : 'Expand: every session and subagent'
       if (snap) apply(snap)
     })
     return st
@@ -340,42 +340,42 @@ export function mount(root: HTMLElement, mode: Mode) {
     } else hv.push(el('span', 'muted', '…'))
     moneyAcc.setHead('Tokenmaxxing', hv)
     if (!c.ready) {
-      hero.append(el('div', 'big', '…'), el('div', 'line muted', 'Leggo le trascrizioni di Claude Code e Codex (la prima volta ci vuole circa mezzo minuto).'))
+      hero.append(el('div', 'big', '…'), el('div', 'line muted', 'Reading the Claude Code and Codex transcripts (about a minute the first time).'))
     } else {
       const pace = ((c.last7.claude + c.last7.codex) / 7) * 30
       const tiles = el('div', 'tiles')
       const tile = (label: string, value: number, x: string | null, note: string, hot = false) => {
         const t = el('div', `tile${hot ? ' hot' : ''}`)
         t.append(el('span', 'tl', label), el('span', 'tv', usd(value)))
-        if (x) t.append(el('span', 'tx', `${x} l'abbonamento`))
+        if (x) t.append(el('span', 'tx', `${x} the subscription`))
         t.append(el('span', 'tn', note))
         tiles.append(t)
       }
-      tile('Ultimi 30 giorni', month, r, plan ? `a prezzi API, con ${usd(plan)} al mese` : 'a prezzi API', true)
-      tile('Se continui così', pace, ratio(pace, plan), 'in 30 giorni, al ritmo degli ultimi 7')
+      tile('Last 30 days', month, r, plan ? `at API prices, with ${usd(plan)} a month` : 'at API prices', true)
+      tile('At this pace', pace, ratio(pace, plan), 'in 30 days, at the last 7 days\' pace')
       hero.append(tiles)
       const split = el('div', 'muted')
       split.textContent = `Claude ${usd(c.last30.claude)}${s.plans.claudeUsd ? ` (${ratio(c.last30.claude, s.plans.claudeUsd)})` : ''} · Codex ${usd(c.last30.codex)}${s.plans.codexUsd ? ` (${ratio(c.last30.codex, s.plans.codexUsd)})` : ''}`
       hero.append(split)
-      const share = el('button', 'btn share', 'Salva la card PNG')
+      const share = el('button', 'btn share', 'Save the PNG card')
       share.type = 'button'
-      share.title = 'Un’immagine 1080×1350 con il moltiplicatore e le orche, per i social'
+      share.title = 'A 1080×1350 trading card with your multiplier and the orcas, for social media'
       share.addEventListener('click', async () => {
         share.disabled = true
-        share.textContent = 'Preparo…'
+        share.textContent = 'Drawing…'
         try {
           share.textContent = await shareCard(s)
         } catch (e) {
-          share.textContent = 'Errore'
+          share.textContent = 'Error'
           share.title = String((e as Error)?.message ?? e)
         }
         setTimeout(() => {
           share.disabled = false
-          share.textContent = 'Salva la card PNG'
+          share.textContent = 'Save the PNG card'
         }, 2500)
       })
       hero.append(share)
-      if (!plan) hero.append(el('div', 'warn', 'Imposta il prezzo mensile di Claude e Codex in Impostazioni › Plugin › Orchina per vedere il moltiplicatore.'))
+      if (!plan) hero.append(el('div', 'warn', 'Set your monthly Claude and Codex price in Settings › Plugins › Orchina to see the multiplier.'))
     }
     const side = el('div', 'rows')
     const row = (k: string, v: string) => {
@@ -384,10 +384,10 @@ export function mount(root: HTMLElement, mode: Mode) {
       side.append(r)
     }
     if (c.ready) {
-      row('Oggi', usd(c.today.claude + c.today.codex))
-      row('Questa finestra da 5 ore (Claude)', usd(c.window5h.claude))
-      row('Ultimi 7 giorni', usd(c.window7d.claude + c.window7d.codex))
-      row(`Ciclo dal ${new Date(c.cycleStart).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}`, usd(c.cycle.claude + c.cycle.codex))
+      row('Today', usd(c.today.claude + c.today.codex))
+      row('This 5-hour window (Claude)', usd(c.window5h.claude))
+      row('Last 7 days', usd(c.window7d.claude + c.window7d.codex))
+      row(`Cycle since ${new Date(c.cycleStart).toLocaleDateString('en-US', { day: 'numeric', month: 'short' })}`, usd(c.cycle.claude + c.cycle.codex))
       const max = Math.max(1, ...c.daily.map((d) => d.claude + d.codex))
       const bars = el('div', 'bars')
       for (const d of c.daily) {
@@ -405,39 +405,39 @@ export function mount(root: HTMLElement, mode: Mode) {
         b.title = `${d.day}: ${usd(d.claude)} Claude, ${usd(d.codex)} Codex`
         bars.append(b)
       }
-      side.append(el('span', 'muted', 'Ultimi 14 giorni'), bars)
+      side.append(el('span', 'muted', 'Last 14 days'), bars)
     }
     money.append(hero, side)
   }
 
   const STATE_LABEL: Record<string, [string, string]> = {
-    working: ['al lavoro', '#4fd1a0'],
-    blocked: ['ti aspetta', '#ff6b6b'],
-    waiting: ['fermo', '#f5b941'],
-    done: ['finito', '#7cc4ff']
+    working: ['working', '#4fd1a0'],
+    blocked: ['needs you', '#ff6b6b'],
+    waiting: ['idle', '#f5b941'],
+    done: ['done', '#7cc4ff']
   }
 
   function renderFleet(s: Snapshot) {
     const stale = s.fleet.filter((a) => a.stale)
-    const head = `In acqua · ${s.fleet.filter((a) => a.state === 'working' && !a.stale).length} al lavoro${stale.length ? ` · ${stale.length} dimenticate` : ''}`
+    const head = `Pod · ${s.fleet.filter((a) => a.state === 'working' && !a.stale).length} working${stale.length ? ` · ${stale.length} forgotten` : ''}`
     const fhead = el('div', 'fhead')
     fhead.append(el('h3', '', head))
     const closable = s.fleet.filter((a) => a.closable)
     if (closable.length) {
       const bin = el('button', 'bin')
       bin.type = 'button'
-      bin.title = 'Chiude tutte le sessioni dimenticate: le conversazioni restano nella cronologia'
+      bin.title = 'Closes every forgotten session: the conversations stay in history'
       const icon = TRASH
       const idle = () => (bin.innerHTML = `${icon}<span>${closable.length}</span>`)
       idle()
-      bin.setAttribute('aria-label', `Chiudi ${closable.length} sessioni dimenticate`)
+      bin.setAttribute('aria-label', `Close ${closable.length} forgotten sessions`)
       let armed = false
       let disarm: ReturnType<typeof setTimeout> | undefined
       bin.addEventListener('click', async () => {
         if (!armed) {
           armed = true
           bin.classList.add('danger')
-          bin.innerHTML = `${icon}<span>Chiudo ${closable.length}?</span>`
+          bin.innerHTML = `${icon}<span>Close ${closable.length}?</span>`
           disarm = setTimeout(() => {
             armed = false
             bin.classList.remove('danger')
@@ -447,12 +447,12 @@ export function mount(root: HTMLElement, mode: Mode) {
         }
         clearTimeout(disarm)
         bin.disabled = true
-        bin.innerHTML = `${icon}<span>Chiudo…</span>`
+        bin.innerHTML = `${icon}<span>Closing…</span>`
         try {
           const r = await orca.plugin.request('orchina.closeStale', undefined, { timeoutMs: 120_000 })
-          bin.innerHTML = `${icon}<span>${r.closed} chiuse${r.failed ? `, ${r.failed} no` : ''}</span>`
+          bin.innerHTML = `${icon}<span>${r.closed} closed${r.failed ? `, ${r.failed} not` : ''}</span>`
         } catch (e) {
-          bin.innerHTML = `${icon}<span>Errore</span>`
+          bin.innerHTML = `${icon}<span>Error</span>`
           bin.title = String((e as Error)?.message ?? e)
         }
       })
@@ -460,14 +460,14 @@ export function mount(root: HTMLElement, mode: Mode) {
     }
     fleetCard.replaceChildren(fhead)
     const list = el('div', 'fleet')
-    if (!s.fleet.length) list.append(el('div', 'muted', 'Nessun agent aperto.'))
+    if (!s.fleet.length) list.append(el('div', 'muted', 'No agents open.'))
     // Live sessions first, forgotten ones at the bottom.
     const rows = [...s.fleet].sort((a, b) => Number(a.stale) - Number(b.stale))
     for (const a of rows) {
       const row = el('div', `agent${a.stale ? ' stale' : ''}${a.focusable ? ' go' : ''}`)
       if (a.focusable) {
         row.tabIndex = 0
-        row.title = 'Apri in Orca'
+        row.title = 'Open in Orca'
         const go = (ev: Event) => {
           if ((ev.target as HTMLElement).closest('button')) return
           void orca.plugin.request('orchina.focus', { key: a.key }, { timeoutMs: 10_000 })
@@ -481,7 +481,7 @@ export function mount(root: HTMLElement, mode: Mode) {
         })
       }
       const [label, color] = a.stale
-        ? [a.state === 'working' ? 'bloccata?' : 'dimenticata', '#9aa0ae']
+        ? [a.state === 'working' ? 'stuck?' : 'forgotten', '#9aa0ae']
         : (STATE_LABEL[a.state] ?? ['', '#9aa0ae'])
       const dot = el('span', `sdot ${a.stale ? '' : a.state}`)
       dot.style.background = a.stale ? 'transparent' : color
@@ -495,14 +495,14 @@ export function mount(root: HTMLElement, mode: Mode) {
         const btn = el('button', 'trash')
         btn.type = 'button'
         btn.innerHTML = TRASH
-        btn.title = 'Chiudi la sessione: la conversazione resta nella cronologia e si può riprendere'
-        btn.setAttribute('aria-label', `Chiudi ${a.name}`)
+        btn.title = 'Close the session: the conversation stays in history and can be resumed'
+        btn.setAttribute('aria-label', `Close ${a.name}`)
         let armed = false
         let disarm: ReturnType<typeof setTimeout> | undefined
         btn.addEventListener('click', async () => {
           if (!armed) {
             armed = true
-            btn.innerHTML = `${TRASH}<span>Sicuro?</span>`
+            btn.innerHTML = `${TRASH}<span>Sure?</span>`
             btn.classList.add('danger')
             disarm = setTimeout(() => {
               armed = false
@@ -513,17 +513,17 @@ export function mount(root: HTMLElement, mode: Mode) {
           }
           clearTimeout(disarm)
           btn.disabled = true
-          btn.innerHTML = `${TRASH}<span>Chiudo…</span>`
+          btn.innerHTML = `${TRASH}<span>Closing…</span>`
           try {
             const r = await orca.plugin.request('orchina.close', { key: a.key }, { timeoutMs: 20_000 })
             if (r.closed) row.remove()
             else {
-              btn.innerHTML = `${TRASH}<span>${r.reason ?? 'Non chiusa'}</span>`
+              btn.innerHTML = `${TRASH}<span>${r.reason ?? 'Not closed'}</span>`
               btn.title = r.reason ?? ''
               btn.disabled = false
             }
           } catch (e) {
-            btn.innerHTML = `${TRASH}<span>Errore</span>`
+            btn.innerHTML = `${TRASH}<span>Error</span>`
             btn.title = String((e as Error)?.message ?? e)
           }
         })
@@ -533,7 +533,7 @@ export function mount(root: HTMLElement, mode: Mode) {
       nm.append(el('span', '', `${a.name}${a.provider !== 'other' ? ` · ${LABEL[a.provider]}` : ''}`))
       const meta: string[] = []
       if (a.usd != null) meta.push(usd(a.usd))
-      if (a.ctxPct != null) meta.push(`contesto ${Math.round(a.ctxPct * 100)}%`)
+      if (a.ctxPct != null) meta.push(`context ${Math.round(a.ctxPct * 100)}%`)
       if (meta.length) {
         const m = el('span', 'meta', meta.join(' · '))
         if (a.ctxPct != null && a.ctxPct >= 0.8) m.classList.add(a.ctxPct >= 0.92 ? 'ctx-red' : 'ctx-amber')
@@ -547,7 +547,7 @@ export function mount(root: HTMLElement, mode: Mode) {
 
   function apply(s: Snapshot) {
     snap = s
-    stamp.textContent = `alle ${clock(s.now)}${s.cost.scanning ? ' · leggo i log…' : ''}`
+    stamp.textContent = `at ${clock(s.now)}${s.cost.scanning ? ' · reading logs…' : ''}`
     for (const d of states) {
       const lim = s.limits?.[d.prov] ?? null
       const w5 = lim?.session ?? null
@@ -562,27 +562,27 @@ export function mount(root: HTMLElement, mode: Mode) {
       // and the window's verdict while something is at work.
       const open = s.fleet.filter((a) => a.provider === d.prov && !a.stale)
       const busy = open.some((a) => a.state === 'working' || a.state === 'blocked')
-      const mood = d.v5.word === 'FERMO' || !open.length ? 'sleep' : busy ? d.v5.mood : 'content'
+      const mood = d.v5.word === 'MAXED' || !open.length ? 'sleep' : busy ? d.v5.mood : 'content'
       d.mascot.src = asset(`${SKIN[d.prov]}-${mood}`)
       d.mascot.className = `mascot ${mood}`
-      d.mascot.title = !open.length ? 'Nessuna sessione aperta' : busy ? `${open.length} sessioni aperte` : 'Sessioni aperte, nessuna al lavoro'
+      d.mascot.title = !open.length ? 'No sessions open' : busy ? `${open.length} sessions open` : 'Sessions open, none working'
       const guess = (v: typeof d.v5, w: typeof w5, label: string) =>
-        !w ? '' : v.word === 'RALLENTA' && v.wallAt ? `${label}: <b>muro ${w.windowMinutes <= 360 ? `alle ${clock(v.wallAt)}` : `tra ${duration(v.wallAt - s.now)}`}</b>` : `${label} <b>${Math.round(Math.min(100, v.forecast))}%</b> al reset`
-      const g5 = guess(d.v5, w5, '5 ore')
-      const g7 = guess(v7, w7, '7 giorni')
-      est.innerHTML = g5 || g7 ? `Se continui così: ${[g5, g7].filter(Boolean).join(' · ')}` : ''
+        !w ? '' : v.word === 'SLOW DOWN' && v.wallAt ? `${label}: <b>runs out ${w.windowMinutes <= 360 ? `at ${clock(v.wallAt)}` : `in ${duration(v.wallAt - s.now)}`}</b>` : `${label} <b>${Math.round(Math.min(100, v.forecast))}%</b> at reset`
+      const g5 = guess(d.v5, w5, '5 h')
+      const g7 = guess(v7, w7, '7 d')
+      est.innerHTML = g5 || g7 ? `At this pace: ${[g5, g7].filter(Boolean).join(' · ')}` : ''
       pct.textContent = w5 ? `${Math.round(w5.usedPercent)}%` : '—'
-      word.textContent = w5 ? d.v5.word : lim?.error ? 'nessun dato' : '—'
+      word.textContent = w5 ? d.v5.word : lim?.error ? 'no data' : '—'
       word.style.color = VCOLOR[d.v5.word]
-      sub.textContent = w5 ? `5 ore · ${d.v5.sub}` : (lim?.error ?? s.limitsError ?? '')
+      sub.textContent = w5 ? `5 h · ${d.v5.sub}` : (lim?.error ?? s.limitsError ?? '')
       week.replaceChildren()
       if (w7) {
         const p = el('span', 'pill', v7.word)
         p.style.background = `color-mix(in srgb, ${VCOLOR[v7.word]} 22%, transparent)`
         p.style.color = VCOLOR[v7.word]
-        week.append(el('span', '', `7 giorni ${Math.round(w7.usedPercent)}%`), p, el('span', '', `reset tra ${duration(w7.resetsAt - s.now)}`))
+        week.append(el('span', '', `7 d ${Math.round(w7.usedPercent)}%`), p, el('span', '', `resets in ${duration(w7.resetsAt - s.now)}`))
       }
-      if (d.prov === 'codex' && lim?.resetCredits) week.append(el('span', '', `· ${lim.resetCredits.available} crediti reset`))
+      if (d.prov === 'codex' && lim?.resetCredits) week.append(el('span', '', `· ${lim.resetCredits.available} reset credits`))
       // The orbit: sessions as big orcas, their subagents as a small pod around them.
       // Default view: only sessions at work; expanded: every session of this provider.
       const atWork = (a: FleetAgent) => !a.stale && (a.state === 'working' || a.state === 'blocked')
@@ -621,7 +621,7 @@ export function mount(root: HTMLElement, mode: Mode) {
         }
         c.agent = a
         c.img.className = `crew sess ${a.state}${a.stale ? ' stale' : ''}`
-        c.img.setAttribute('aria-label', `${a.title ?? a.name}: apri in Orca`)
+        c.img.setAttribute('aria-label', `${a.title ?? a.name}: open in Orca`)
         c.badge.hidden = a.state !== 'blocked'
         const subKeep = new Set(a.subagents.map((x) => x.id))
         for (const [k, x] of c.subs) if (!subKeep.has(k)) (x.img.remove(), c.subs.delete(k))
@@ -653,10 +653,10 @@ export function mount(root: HTMLElement, mode: Mode) {
     if (a.title) d.tip.append(el('span', '', a.name))
     const bits = [`${STATE_LABEL[a.state]?.[0] ?? a.state} · ${duration(now - a.since)}`]
     if (a.usd != null) bits.push(usd(a.usd))
-    if (a.ctxPct != null) bits.push(`contesto ${Math.round(a.ctxPct * 100)}%`)
+    if (a.ctxPct != null) bits.push(`context ${Math.round(a.ctxPct * 100)}%`)
     d.tip.append(el('span', 'muted', bits.join(' · ')))
-    if (a.subagents.length) d.tip.append(el('span', 'muted', `${a.subagents.length} subagenti: ${a.subagents.slice(0, 3).map((x) => x.description).join(', ')}`))
-    if (a.focusable) d.tip.append(el('span', 'hint', 'Clic per aprirla in Orca'))
+    if (a.subagents.length) d.tip.append(el('span', 'muted', `${a.subagents.length} subagents: ${a.subagents.slice(0, 3).map((x) => x.description).join(', ')}`))
+    if (a.focusable) d.tip.append(el('span', 'hint', 'Click to open it in Orca'))
     const left = parseFloat(c.img.style.left) || 0
     const top = parseFloat(c.img.style.top) || 0
     const w = d.wrap.getBoundingClientRect().width
@@ -670,7 +670,7 @@ export function mount(root: HTMLElement, mode: Mode) {
     if (!d.expanded) return
     const list = s.fleet.filter((a) => a.provider === d.prov)
     if (!list.length) {
-      d.detail.append(el('div', 'muted', 'Nessuna sessione aperta.'))
+      d.detail.append(el('div', 'muted', 'No sessions open.'))
       return
     }
     for (const a of list) {
@@ -681,13 +681,13 @@ export function mount(root: HTMLElement, mode: Mode) {
       if (a.stale) dot.style.boxShadow = 'inset 0 0 0 2px #9aa0ae'
       const t = el('div', 'dt')
       t.append(el('b', '', a.title ?? a.name))
-      const meta = [a.title ? a.name : null, `${a.stale ? 'dimenticata' : (STATE_LABEL[a.state]?.[0] ?? a.state)} · ${duration(s.now - a.since)}`, a.usd != null ? usd(a.usd) : null, a.ctxPct != null ? `contesto ${Math.round(a.ctxPct * 100)}%` : null].filter(Boolean)
+      const meta = [a.title ? a.name : null, `${a.stale ? 'forgotten' : (STATE_LABEL[a.state]?.[0] ?? a.state)} · ${duration(s.now - a.since)}`, a.usd != null ? usd(a.usd) : null, a.ctxPct != null ? `context ${Math.round(a.ctxPct * 100)}%` : null].filter(Boolean)
       t.append(el('span', 'muted', meta.join(' · ')))
       head.append(dot, t)
       row.append(head)
       for (const sa of a.subagents) {
         const sr = el('div', 'dsub')
-        sr.append(el('span', 'sdot working'), el('span', '', sa.description || sa.type || 'subagente'))
+        sr.append(el('span', 'sdot working'), el('span', '', sa.description || sa.type || 'subagent'))
         row.append(sr)
       }
       if (a.focusable) {
@@ -742,7 +742,7 @@ export function mount(root: HTMLElement, mode: Mode) {
     arc(ctx, cx, cy, Rs, 0, 1, 20 * k, track)
     arc(ctx, cx, cy, Rs, 0, v.se, 20 * k, color, 0.16)
     const fc = Math.min(100, d.v5.forecast) / 100
-    if (p >= 1 && fc > v.su + 0.01) arc(ctx, cx, cy, Rs, v.su, fc, 20 * k, d.v5.word === 'RALLENTA' ? '#ff6b6b' : color, 0.5, [3 * k, 5 * k])
+    if (p >= 1 && fc > v.su + 0.01) arc(ctx, cx, cy, Rs, v.su, fc, 20 * k, d.v5.word === 'SLOW DOWN' ? '#ff6b6b' : color, 0.5, [3 * k, 5 * k])
     arc(ctx, cx, cy, Rs, 0, v.su, 20 * k, color, 1, undefined, 20 * k)
     // hour ticks
     for (let h = 0; h < 5; h++) {
@@ -829,6 +829,6 @@ export function mount(root: HTMLElement, mode: Mode) {
     .request('orchina.snapshot', undefined, { timeoutMs: 120_000 })
     .then(apply)
     .catch((e) => {
-      money.replaceChildren(el('div', 'warn', `Il worker di Orchina non risponde: ${String(e?.message ?? e)}`))
+      money.replaceChildren(el('div', 'warn', `Orchina's worker is not answering: ${String(e?.message ?? e)}`))
     })
 }

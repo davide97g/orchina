@@ -141,7 +141,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       limits = await readLimits()
       limitsError = null
     } catch (e) {
-      limitsError = 'Non riesco a leggere i limiti da Orca'
+      limitsError = 'Could not read the limits from Orca'
       orca.log(`limits: ${String(e)}`)
     }
   }
@@ -198,14 +198,14 @@ export default function activate(orca: OrcaWorkerApi): void {
     const month = s.cost.last30.claude + s.cost.last30.codex
     const r = ratio(month, s.plans.claudeUsd + s.plans.codexUsd)
     const parts = [used == null ? 'Orchina' : `Claude 5h ${Math.round(used)}% · ${v.word}`]
-    if (s.cost.ready) parts.push(r ? `${r} abbonamento` : `${usd(month)} API in 30 g`)
-    const tone = v.word === 'RALLENTA' || v.word === 'FERMO' ? 'danger' : v.word === 'SPINGI' ? 'warning' : v.word === 'IN RITMO' ? 'success' : 'neutral'
+    if (s.cost.ready) parts.push(r ? `${r} subscription` : `${usd(month)} API in 30 d`)
+    const tone = v.word === 'SLOW DOWN' || v.word === 'MAXED' ? 'danger' : v.word === 'PUSH' ? 'warning' : v.word === 'ON PACE' ? 'success' : 'neutral'
     try {
       await orca.host.call('statusBar.update', {
         id: 'orchina',
         text: parts.join(' · '),
         tone,
-        tooltip: `${v.sub}. Ultimi 30 giorni a prezzi API: ${usd(s.cost.last30.claude)} Claude + ${usd(s.cost.last30.codex)} Codex.`
+        tooltip: `${v.sub}. Last 30 days at API prices: ${usd(s.cost.last30.claude)} Claude + ${usd(s.cost.last30.codex)} Codex.`
       })
     } catch (e) {
       orca.log(`status bar: ${String(e)}`)
@@ -260,7 +260,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const key = a.key
     try {
       const { focused } = await orca.host.call('terminal.focus', { terminalId: key })
-      if (!focused) return 'Orca non ha portato in primo piano quel terminale.'
+      if (!focused) return 'Orca did not bring that terminal forward.'
       // terminal.focus answers before the workspace switch lands: wait until the focused
       // workspace lists this terminal, or sendText is refused as "outside the active worktree".
       let ready = false
@@ -281,7 +281,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     } catch (e) {
       orca.log(`close ${key}: ${String(e)}`)
       const msg = String((e as Error)?.message ?? e)
-      return msg.includes('outside the active') ? 'Orca non ha attivato il suo workspace' : 'Orca ha rifiutato il comando'
+      return msg.includes('outside the active') ? 'Orca did not switch to its workspace' : 'Orca refused the command'
     }
   }
 
@@ -313,8 +313,8 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('orchina.close', async ({ key }) => {
     const a = fleet.find((x) => x.key === key)
-    if (!a) return { closed: false, reason: 'Sessione non trovata: aggiorna e riprova.' }
-    if (!a.closable) return { closed: false, reason: 'Questa sessione non si chiude da qui.' }
+    if (!a) return { closed: false, reason: 'Session not found: refresh and try again.' }
+    if (!a.closable) return { closed: false, reason: 'This session cannot be closed from here.' }
     const err = await withFocusRestored(() => closeOne(a))
     if (err) return { closed: false, reason: err }
     afterClose([key])
@@ -367,16 +367,16 @@ export default function activate(orca: OrcaWorkerApi): void {
       const left = w.resetsAt - s.now
       const name = prov === 'claude' ? 'Claude' : 'Codex'
       const inReserve = reserve.filter((t) => t.agent === prov).length
-      if (v.word === 'SPINGI' && left > 0 && left <= 45 * 60_000 && w.usedPercent <= 60) {
-        void notify(`waste:${prov}:${w.resetsAt}`, `${name}: usa o perdi`, `Ti resta il ${Math.round(100 - w.usedPercent)}% della finestra da 5 ore e il reset è alle ${clock(w.resetsAt)}.${inReserve ? ` Hai ${inReserve} lavori in Riserva.` : ''}`)
+      if (v.word === 'PUSH' && left > 0 && left <= 45 * 60_000 && w.usedPercent <= 60) {
+        void notify(`waste:${prov}:${w.resetsAt}`, `${name}: use it or lose it`, `${Math.round(100 - w.usedPercent)}% of the 5-hour window is still free and it resets at ${clock(w.resetsAt)}.${inReserve ? ` You have ${inReserve} tasks in the Reserve.` : ''}`)
       }
-      if (v.word === 'RALLENTA' && v.wallAt && v.wallAt - s.now <= 60 * 60_000 && w.resetsAt - v.wallAt > 10 * 60_000) {
-        void notify(`wall:${prov}:${w.resetsAt}`, `${name}: stai per finire i token`, `A questo ritmo la finestra da 5 ore finisce alle ${clock(v.wallAt)}, il reset è alle ${clock(w.resetsAt)}.`)
+      if (v.word === 'SLOW DOWN' && v.wallAt && v.wallAt - s.now <= 60 * 60_000 && w.resetsAt - v.wallAt > 10 * 60_000) {
+        void notify(`wall:${prov}:${w.resetsAt}`, `${name}: about to run out`, `At this pace the 5-hour window runs out at ${clock(v.wallAt)}; it resets at ${clock(w.resetsAt)}.`)
       }
     }
     const rc = s.limits.codex?.resetCredits
     if (rc?.available && rc.nextExpiresAt && rc.nextExpiresAt - s.now <= 3 * 3_600_000 && rc.nextExpiresAt > s.now) {
-      void notify(`credit:${rc.nextExpiresAt}`, 'Codex: un credito reset scade', `Scade tra ${duration(rc.nextExpiresAt - s.now)}: se la finestra è piena, usalo prima.`)
+      void notify(`credit:${rc.nextExpiresAt}`, 'Codex: a reset credit is expiring', `It expires in ${duration(rc.nextExpiresAt - s.now)}: if the window fills up, use it first.`)
     }
   }
 
@@ -410,13 +410,13 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
   orca.panels.handle('orchina.reserve.launch', async ({ id }) => {
     const t = reserve.find((x) => x.id === id)
-    if (!t) return { ok: false, reason: 'Lavoro non trovato' }
-    const slug = t.title.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'riserva'
+    if (!t) return { ok: false, reason: 'Task not found' }
+    const slug = t.title.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'reserve'
     try {
-      await orca.host.call('workspace.create', { projectId: t.projectId, name: `riserva-${slug}`, agent: t.agent, prompt: t.prompt })
+      await orca.host.call('workspace.create', { projectId: t.projectId, name: `reserve-${slug}`, agent: t.agent, prompt: t.prompt })
     } catch (e) {
       orca.log(`reserve launch: ${String(e)}`)
-      return { ok: false, reason: 'Orca non ha creato il worktree' }
+      return { ok: false, reason: 'Orca did not create the worktree' }
     }
     reserve = reserve.filter((x) => x.id !== id)
     await saveReserve()
@@ -427,7 +427,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.commands.register('orchina.refresh', async () => {
     const s = await refresh()
     const total = s.cost.cycle.claude + s.cost.cycle.codex
-    return `Orchina: ${usd(total)} a prezzi API in questo ciclo`
+    return `Orchina: ${usd(total)} at API prices this cycle`
   })
 
   void Promise.all([loadReserve(), loadFired()]).then(() => refresh())

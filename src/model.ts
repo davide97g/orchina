@@ -77,7 +77,7 @@ export interface Snapshot {
   reserve: ReserveTask[]
 }
 
-export type VerdictWord = 'SPINGI' | 'IN RITMO' | 'RALLENTA' | 'FERMO' | '—'
+export type VerdictWord = 'PUSH' | 'ON PACE' | 'SLOW DOWN' | 'MAXED' | '—'
 
 export interface Verdict {
   word: VerdictWord
@@ -98,7 +98,7 @@ export function duration(ms: number): string {
   }
   const d = Math.floor(min / 1440)
   const h = Math.floor((min % 1440) / 60)
-  return h ? `${d} g ${h} h` : `${d} g`
+  return h ? `${d} d ${h} h` : `${d} d`
 }
 
 export function clock(ms: number): string {
@@ -108,7 +108,7 @@ export function clock(ms: number): string {
 
 export function verdict(w: Window | null, now: number): Verdict {
   if (!w || !w.windowMinutes || !w.resetsAt) {
-    return { word: '—', mood: 'content', sub: 'nessun dato', elapsed: 0, forecast: 0, wallAt: null }
+    return { word: '—', mood: 'content', sub: 'no data', elapsed: 0, forecast: 0, wallAt: null }
   }
   const len = w.windowMinutes * 60_000
   const start = w.resetsAt - len
@@ -118,20 +118,20 @@ export function verdict(w: Window | null, now: number): Verdict {
   const e = Math.max(elapsedMs, len * 0.02)
   const forecast = (w.usedPercent * len) / e
   if (w.usedPercent >= 100) {
-    return { word: 'FERMO', mood: 'sleep', sub: `riparte tra ${duration(left)}`, elapsed, forecast: 100, wallAt: null }
+    return { word: 'MAXED', mood: 'sleep', sub: `back in ${duration(left)}`, elapsed, forecast: 100, wallAt: null }
   }
   if (forecast >= 100) {
     const wallAt = start + (e * 100) / Math.max(w.usedPercent, 0.01)
-    const sub = len <= 6 * 3_600_000 ? `muro alle ${clock(wallAt)}, reset alle ${clock(w.resetsAt)}` : `muro tra ${duration(wallAt - now)}`
-    return { word: 'RALLENTA', mood: 'panic', sub, elapsed, forecast, wallAt }
+    const sub = len <= 6 * 3_600_000 ? `runs out at ${clock(wallAt)}, resets at ${clock(w.resetsAt)}` : `runs out in ${duration(wallAt - now)}`
+    return { word: 'SLOW DOWN', mood: 'panic', sub, elapsed, forecast, wallAt }
   }
   if (forecast >= 85) {
-    return { word: 'IN RITMO', mood: 'content', sub: `finirai al ${Math.round(forecast)}%`, elapsed, forecast, wallAt: null }
+    return { word: 'ON PACE', mood: 'content', sub: `you'll end at ${Math.round(forecast)}%`, elapsed, forecast, wallAt: null }
   }
   return {
-    word: 'SPINGI',
+    word: 'PUSH',
     mood: 'hungry',
-    sub: `${Math.round(100 - w.usedPercent)}% da usare in ${duration(left)}`,
+    sub: `${Math.round(100 - w.usedPercent)}% left to use in ${duration(left)}`,
     elapsed,
     forecast,
     wallAt: null
@@ -139,13 +139,13 @@ export function verdict(w: Window | null, now: number): Verdict {
 }
 
 export function usd(v: number): string {
-  if (v >= 1000) return `$${String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`
+  if (v >= 1000) return `$${String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`
   if (v >= 100) return `$${v.toFixed(0)}`
-  return `$${v.toFixed(2).replace('.', ',')}`
+  return `$${v.toFixed(2)}`
 }
 
 export function ratio(cost: number, plan: number): string | null {
   if (!plan || plan <= 0) return null
   const r = cost / plan
-  return `×${r >= 10 ? r.toFixed(0) : r.toFixed(1).replace('.', ',')}`
+  return `×${r >= 10 ? r.toFixed(0) : r.toFixed(1)}`
 }
