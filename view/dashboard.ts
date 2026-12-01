@@ -87,6 +87,22 @@ body { background: var(--orca-background); color: var(--orca-foreground); font-f
 .money { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px; align-items: center; }
 .compact .money { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .hero { display: grid; gap: 8px; }
+.acc { padding: 0; }
+.acchead { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; border-radius: inherit; }
+.acchead:focus-visible { outline: 2px solid var(--orca-ring); outline-offset: -2px; }
+.acctitle { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--orca-muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.accval { display: inline-flex; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; }
+.accval b { font-size: 22px; font-weight: 900; letter-spacing: -0.02em; color: #ec8a6a; }
+.accx { font-size: 16px; font-weight: 800; color: #f5b941; }
+.chev { display: inline-flex; width: 18px; height: 18px; color: var(--orca-muted-foreground); transition: transform .2s; }
+.acc.open .chev { transform: rotate(180deg); }
+.acc .money { padding: 0 16px 16px; }
+.money[hidden] { display: none; }
+.compact .acchead { padding: 10px 12px; gap: 8px; }
+.compact .acctitle { font-size: 11px; }
+.compact .accval b { font-size: 18px; }
+.compact .accx { font-size: 14px; }
+.compact .acc .money { padding: 0 12px 12px; }
 .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .tile { display: grid; gap: 2px; align-content: start; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--orca-foreground) 5%, transparent); border: 1px solid var(--orca-border); min-width: 0; }
 .tile.hot { background: color-mix(in srgb, #D97757 16%, transparent); border-color: color-mix(in srgb, #D97757 45%, transparent); }
@@ -225,9 +241,31 @@ export function mount(root: HTMLElement, mode: Mode) {
     return { prov, canvas, wrap, mascot, crew: new Map(), cur: zero, to: zero, t0: 0, v5: verdict(null, Date.now()) }
   })
 
-  const money = el('div', 'card money')
+  // "Quanto vale" folds: closed it shows only the 30-day value and the multiplier.
+  const moneyCard = el('div', 'card acc')
+  const moneyHead = el('button', 'acchead')
+  moneyHead.type = 'button'
+  const money = el('div', 'money')
+  moneyCard.append(moneyHead, money)
+  const OPEN_KEY = `orchina.money.open.${mode}`
+  let moneyOpen = mode === 'big'
+  try {
+    const v = localStorage.getItem(OPEN_KEY)
+    if (v != null) moneyOpen = v === '1'
+  } catch {}
+  const setOpen = (open: boolean) => {
+    moneyOpen = open
+    money.hidden = !open
+    moneyCard.classList.toggle('open', open)
+    moneyHead.setAttribute('aria-expanded', String(open))
+    try {
+      localStorage.setItem(OPEN_KEY, open ? '1' : '0')
+    } catch {}
+  }
+  moneyHead.addEventListener('click', () => setOpen(!moneyOpen))
+  setOpen(moneyOpen)
   const fleetCard = el('div', 'card')
-  app.append(head, dials, money, fleetCard)
+  app.append(head, dials, moneyCard, fleetCard)
 
   let snap: Snapshot | null = null
 
@@ -239,7 +277,16 @@ export function mount(root: HTMLElement, mode: Mode) {
     const month = c.last30.claude + c.last30.codex
     const plan = s.plans.claudeUsd + s.plans.codexUsd
     const r = ratio(month, plan)
-    hero.append(el('h3', '', 'Quanto vale il tuo abbonamento'))
+    moneyHead.replaceChildren()
+    const ht = el('span', 'acctitle', mode === 'compact' ? 'Quanto vale' : 'Quanto vale il tuo abbonamento')
+    const hv = el('span', 'accval')
+    if (c.ready) {
+      hv.append(el('b', '', usd(month)))
+      if (r) hv.append(el('span', 'accx', r))
+    } else hv.append(el('span', 'muted', '…'))
+    const chev = el('span', 'chev')
+    chev.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>'
+    moneyHead.append(ht, hv, chev)
     if (!c.ready) {
       hero.append(el('div', 'big', '…'), el('div', 'line muted', 'Leggo le trascrizioni di Claude Code e Codex (la prima volta ci vuole circa mezzo minuto).'))
     } else {
