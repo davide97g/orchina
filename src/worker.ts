@@ -77,7 +77,28 @@ export default function activate(orca: OrcaWorkerApi): void {
         for (const a of agents) {
           const kind = (a.agent ?? '').toLowerCase()
           const provider = kind.includes('claude') ? 'claude' : kind.includes('codex') ? 'codex' : kind.includes('cursor') ? 'cursor' : 'other'
-          const key = a.terminalId ?? `${w.id}:${a.title ?? ''}`
+          // An agent whose tab was closed while its process kept running has no pane, so
+          // agents.list gives no terminal: find it among the workspace's terminals by title.
+          let terminalId = a.terminalId
+          let orphaned = false
+          if (!terminalId) {
+            try {
+              const { terminals } = await orca.host.call('terminal.list', { workspaceId: w.id })
+              const clean = (t: string | null | undefined) => (t ?? '').replace(/^[^\p{L}\p{N}]+/u, '').trim()
+              // Match by the agent's title, else by the session's own title from its transcript,
+              // else take the workspace's only terminal no other agent holds.
+              const want = clean(a.title) || clean(a.sessionId ? cost.sessions.get(a.sessionId)?.title : null)
+              const taken = new Set(agents.map((x) => x.terminalId).filter(Boolean))
+              const free = terminals.filter((t) => !taken.has(t.id))
+              const hits = want ? free.filter((t) => clean(t.title) === want) : []
+              const pick = hits.length === 1 ? hits[0] : free.length === 1 ? free[0] : null
+              if (pick) {
+                terminalId = pick.id
+                orphaned = true
+              }
+            } catch {}
+          }
+          const key = terminalId ?? `${w.id}:${a.title ?? ''}`
           const idle = Date.now() - a.stateStartedAt
           const hour = 3_600_000
           // Done or idle past the threshold, or "working" for so long that it is surely stuck.
@@ -93,8 +114,10 @@ export default function activate(orca: OrcaWorkerApi): void {
             since: a.stateStartedAt,
             avatar: hash(key) % 6,
             stale,
-            closable: stale && !!a.terminalId && provider !== 'other',
-            focusable: !!a.terminalId,
+            closable: stale && !!terminalId && provider !== 'other',
+            focusable: !!terminalId,
+            workspaceId: w.id,
+            orphaned,
             sessionId: a.sessionId ?? null,
             usd: null,
             ctxPct: null
@@ -259,22 +282,34 @@ export default function activate(orca: OrcaWorkerApi): void {
   async function closeOne(a: FleetAgent): Promise<string | null> {
     const key = a.key
     try {
-      const { focused } = await orca.host.call('terminal.focus', { terminalId: key })
-      if (!focused) return 'Orca did not bring that terminal forward.'
+      if (a.orphaned) {
+        // No pane to focus: open its workspace, which makes its terminals closable.
+        await orca.host.call('workspace.open', { workspaceId: a.workspaceId })
+      } else {
+        const { focused } = await orca.host.call('terminal.focus', { terminalId: key })
+        if (!focused) return 'Orca did not bring that terminal forward.'
+      }
       // terminal.focus answers before the workspace switch lands: wait until the focused
       // workspace lists this terminal, or sendText is refused as "outside the active worktree".
       let ready = false
       for (let i = 0; i < 15 && !ready; i++) {
         const ctx = await orca.host.call('workspace.readContext', {})
-        ready = !!ctx?.terminals.some((t) => t.id === key)
+        ready = a.orphaned ? ctx?.workspaceId === a.workspaceId || !!ctx?.terminals.some((t) => t.id === key) : !!ctx?.terminals.some((t) => t.id === key)
         if (!ready) await new Promise((r) => setTimeout(r, 200))
       }
-      await orca.host.call('terminal.sendText', { terminalId: key, text: exitCommand(a), enter: true })
-      await new Promise((r) => setTimeout(r, 1500))
+      try {
+        await orca.host.call('terminal.sendText', { terminalId: key, text: exitCommand(a), enter: true })
+        await new Promise((r) => setTimeout(r, 1500))
+      } catch (e) {
+        // An orphaned terminal may refuse input; closing it still ends the agent.
+        if (!a.orphaned) throw e
+        orca.log(`close ${key}: no exit typed (${String(e)})`)
+      }
       try {
         await orca.host.call('terminal.close', { terminalId: key })
       } catch (e) {
         orca.log(`close ${key}: terminal stayed open: ${String(e)}`)
+        if (a.orphaned) return 'Orca kept that terminal open'
       }
       orca.log(`close ${key}: done (workspace ready=${ready})`)
       return null
@@ -332,6 +367,16 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('orchina.focus', async ({ key }) => {
+    const a = fleet.find((x) => x.key === key)
+    if (a?.orphaned) {
+      try {
+        await orca.host.call('workspace.open', { workspaceId: a.workspaceId })
+        return { focused: true }
+      } catch (e) {
+        orca.log(`focus ${key}: ${String(e)}`)
+        return { focused: false }
+      }
+    }
     try {
       const { focused } = await orca.host.call('terminal.focus', { terminalId: key })
       return { focused }

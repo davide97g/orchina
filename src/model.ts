@@ -13,6 +13,8 @@ export interface FleetAgent {
   stale: boolean // idle (or stuck) for longer than the stale threshold
   closable: boolean
   focusable: boolean // has a terminal Orca can show
+  workspaceId: string
+  orphaned: boolean // its tab was closed but the process still runs: reachable only by opening its workspace
   sessionId: string | null
   usd: number | null // API-equivalent cost of this session so far
   ctxPct: number | null // 0..1 of the context window at the last turn
