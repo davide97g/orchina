@@ -1,0 +1,119 @@
+{
+  "manifestVersion": 2,
+  "id": "orchina",
+  "name": "Orchina",
+  "version": "0.1.0",
+  "description": "Your Claude and Codex 5-hour and weekly windows as kawaii dials, the agents at work in orbit, and what your subscription is worth at API prices.",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.259"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "orchina",
+        "title": "Orchina",
+        "icon": "gauge",
+        "entry": "view/panel.ts",
+        "ui": "html"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "orchina",
+        "title": "Orchina",
+        "extensions": [
+          ".orchina"
+        ],
+        "entry": "editor/main.ts",
+        "icon": "assets/pod-4.png",
+        "frame": "isolated"
+      }
+    ],
+    "newFiles": [
+      {
+        "id": "orchina",
+        "title": "Orchina dashboard",
+        "extension": ".orchina",
+        "template": "editor/template.orchina",
+        "icon": "assets/pod-4.png"
+      }
+    ],
+    "commands": [
+      {
+        "id": "orchina.refresh",
+        "title": "Orchina: Aggiorna"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "orchina",
+        "text": "Orchina",
+        "icon": "gauge",
+        "tooltip": "Orchina: leggo i limiti…",
+        "command": "orchina.refresh"
+      }
+    ],
+    "events": [
+      {
+        "on": "agent.status.changed"
+      }
+    ],
+    "settings": [
+      {
+        "key": "claudePlanUsd",
+        "title": "Claude: prezzo mensile dell'abbonamento (USD)",
+        "description": "Quanto paghi Claude al mese. Serve per il moltiplicatore (costo API / abbonamento).",
+        "type": "number",
+        "default": 150,
+        "minimum": 0
+      },
+      {
+        "key": "codexPlanUsd",
+        "title": "Codex: prezzo mensile dell'abbonamento (USD)",
+        "description": "Quanto paghi ChatGPT/Codex al mese.",
+        "type": "number",
+        "default": 30,
+        "minimum": 0
+      },
+      {
+        "key": "billingDay",
+        "title": "Giorno di rinnovo",
+        "description": "Il giorno del mese in cui si rinnova l'abbonamento (1-28): il ciclo parte da lì.",
+        "type": "integer",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 28
+      },
+      {
+        "key": "staleHours",
+        "title": "Sessione dimenticata dopo (ore)",
+        "description": "Una sessione finita o ferma da più di queste ore compare come dimenticata, con il pulsante per chiuderla.",
+        "type": "number",
+        "default": 2,
+        "minimum": 0.5,
+        "maximum": 168
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "terminal:send"
+    },
+    {
+      "kind": "workspace:write"
+    }
+  ]
+}
