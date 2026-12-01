@@ -322,17 +322,22 @@ export async function drawCard(s: Snapshot): Promise<HTMLCanvasElement> {
   cv.width = W
   cv.height = H
   const g = cv.getContext('2d')!
-  const F = (w: number, px: number, italic = false) => `${italic ? 'italic ' : ''}${w} ${px}px "Gill Sans", "Futura", ui-rounded, system-ui, sans-serif`
+  // Trading cards set names and moves in Gill Sans, numbers in a geometric bold.
+  const F = (w: number, px: number, italic = false) => `${italic ? 'italic ' : ''}${w >= 700 ? 700 : w >= 600 ? 600 : 400} ${px}px "Gill Sans", "Gill Sans MT", "Gill Sans Nova", Cabin, system-ui, sans-serif`
+  const NUM = (px: number) => `700 ${px}px Futura, "Futura PT", "Century Gothic", "Gill Sans", system-ui, sans-serif`
   const c = s.cost
   const month = c.last30.claude + c.last30.codex
   const plan = s.plans.claudeUsd + s.plans.codexUsd
   const mult = plan ? month / plan : 0
   const pace = ((c.last7.claude + c.last7.codex) / 7) * 30
   const x = (v: number) => (v >= 10 ? String(Math.round(v)) : v.toFixed(1).replace('.', ','))
-  const [art, foil] = await Promise.all([
+  const [art, foil, orcaLogo, ...logos] = await Promise.all([
     loadImg(asset('tcg-art', 'jpg')).catch(() => loadImg(asset('card-art', 'jpg'))),
-    loadImg(asset('holo-foil', 'jpg')).catch(() => null)
+    loadImg(asset('holo-foil', 'jpg')).catch(() => null),
+    loadImg(asset('brand/orca')).catch(() => null),
+    ...(['claude', 'codex', 'gemini'] as const).map((k) => loadImg(asset(`brand/${k}`, 'svg')).catch(() => null))
   ])
+  const LOGO: Record<string, HTMLImageElement | null> = { claude: logos[0], codex: logos[1], gemini: logos[2] }
   const cover = (img: HTMLImageElement, x0: number, y0: number, w: number, h: number) => {
     const k = Math.max(w / img.width, h / img.height)
     const sw = w / k
@@ -423,35 +428,26 @@ export async function drawCard(s: Snapshot): Promise<HTMLCanvasElement> {
   g.textAlign = 'center'
   g.fillText('BASE', L + 46, BY + 37)
   g.textAlign = 'left'
-  g.font = F(800, 58)
-  g.fillText('Orchina', L, BY + 102)
-  // type symbol: water drop in a blue disc
+  g.font = F(700, 60)
+  g.fillText('Orchina', L, BY + 104)
+  // top right: Orca's own app icon, where a card shows its type
   const tx = R - 30
   const ty = BY + 82
-  const disc = g.createRadialGradient(tx - 8, ty - 8, 4, tx, ty, 30)
-  disc.addColorStop(0, '#9fd8ff')
-  disc.addColorStop(1, '#1d6fc4')
-  g.fillStyle = disc
-  g.beginPath()
-  g.arc(tx, ty, 28, 0, Math.PI * 2)
-  g.fill()
-  g.strokeStyle = '#fff'
-  g.lineWidth = 3
-  g.stroke()
-  g.fillStyle = '#fff'
-  g.beginPath()
-  g.moveTo(tx, ty - 17)
-  g.bezierCurveTo(tx + 14, ty - 2, tx + 13, ty + 14, tx, ty + 14)
-  g.bezierCurveTo(tx - 13, ty + 14, tx - 14, ty - 2, tx, ty - 17)
-  g.fill()
+  if (orcaLogo) {
+    g.save()
+    g.shadowColor = 'rgba(0,0,0,.35)'
+    g.shadowBlur = 8
+    g.drawImage(orcaLogo, tx - 32, ty - 32, 64, 64)
+    g.restore()
+  }
   const hp = mult ? String(Math.round(mult * 10)) : String(Math.round(month))
   g.textAlign = 'right'
   g.fillStyle = '#c0392b'
-  g.font = F(800, 52)
-  g.fillText(hp, tx - 42, BY + 100)
+  g.font = NUM(54)
+  g.fillText(hp, tx - 44, BY + 102)
   const hpw = g.measureText(hp).width
-  g.font = F(800, 22)
-  g.fillText('PS', tx - 48 - hpw, BY + 98)
+  g.font = F(700, 22)
+  g.fillText('PS', tx - 52 - hpw, BY + 100)
 
   // art window with a silver bevel
   const AY = BY + 128
@@ -490,44 +486,58 @@ export async function drawCard(s: Snapshot): Promise<HTMLCanvasElement> {
   const tok = c.last30Tokens >= 1e9 ? `${(c.last30Tokens / 1e9).toFixed(1).replace('.', ',')} MLD` : `${Math.round(c.last30Tokens / 1e6)} MLN`
   g.fillText(`Orca dei token.  Durata: 30 giorni.  Peso: ${tok} di token.`, (L + R) / 2, IY + 23)
 
-  // energy symbols
-  const energy = (cx: number, cy: number, kind: 'claude' | 'codex' | 'any') => {
-    const col = kind === 'claude' ? ['#f6a07f', '#c4532f'] : kind === 'codex' ? ['#ffffff', '#9aa3ae'] : ['#f4f4f4', '#b9b9b9']
-    const gr = g.createRadialGradient(cx - 5, cy - 5, 2, cx, cy, 17)
-    gr.addColorStop(0, col[0])
-    gr.addColorStop(1, col[1])
+  // energy symbols: each provider's official mark on its colour
+  const ENERGY: Record<string, [string, string]> = { claude: ['#fbf3ea', '#e9d5c2'], codex: ['#ffffff', '#d9dde3'], gemini: ['#f3effa', '#d9cdee'] }
+  const energy = (cx: number, cy: number, kind: string) => {
+    const [a, b] = ENERGY[kind] ?? ['#f4f4f4', '#bbbbbb']
+    const gr = g.createRadialGradient(cx - 5, cy - 6, 2, cx, cy, 18)
+    gr.addColorStop(0, a)
+    gr.addColorStop(1, b)
     g.fillStyle = gr
     g.beginPath()
-    g.arc(cx, cy, 16, 0, Math.PI * 2)
+    g.arc(cx, cy, 17, 0, Math.PI * 2)
     g.fill()
     g.strokeStyle = 'rgba(0,0,0,.35)'
     g.lineWidth = 1.5
     g.stroke()
-    g.fillStyle = kind === 'claude' ? '#fff' : '#333'
-    g.font = F(800, 18)
-    g.textAlign = 'center'
-    g.fillText(kind === 'any' ? '★' : kind === 'claude' ? '✳' : '◎', cx, cy + 6)
+    const img = LOGO[kind]
+    if (img) g.drawImage(img, cx - 11, cy - 11, 22, 22)
   }
 
   // attacks
   let y = IY + 84
-  const attack = (cost: ('claude' | 'codex' | 'any')[], name: string, dmg: string, text: string) => {
+  const attack = (cost: string[], name: string, dmg: string, text: string) => {
     cost.forEach((k, i) => energy(L + 18 + i * 38, y - 12, k))
     g.textAlign = 'left'
     g.fillStyle = ink
-    g.font = F(800, 36)
+    g.font = F(700, 38)
     g.fillText(name, L + 18 + cost.length * 38 + 14, y)
     g.textAlign = 'right'
-    g.font = F(800, 40)
+    g.font = NUM(42)
     g.fillText(dmg, R, y)
     g.textAlign = 'left'
-    g.font = F(500, 20)
+    g.font = F(400, 21)
     g.fillStyle = '#26323d'
     g.fillText(text, L + 18, y + 34)
     y += 104
   }
-  attack(['claude', 'claude', 'any'], 'Abbuffata', usd(c.last30.claude), s.plans.claudeUsd ? `Divora token per ×${x(c.last30.claude / s.plans.claudeUsd)} il suo abbonamento Claude.` : 'Divora token Claude a prezzi API.')
-  attack(['codex'], 'Morso di Codex', usd(c.last30.codex), s.plans.codexUsd ? `Un morso da ×${x(c.last30.codex / s.plans.codexUsd)} l’abbonamento Codex.` : 'Un morso di token Codex.')
+  // Energy cost follows each provider's share of the 30 days: 1 to 4 symbols.
+  const spent = [
+    { k: 'claude', usd: c.last30.claude, plan: s.plans.claudeUsd, name: 'Abbuffata', label: 'Claude' },
+    { k: 'codex', usd: c.last30.codex, plan: s.plans.codexUsd, name: 'Morso di Codex', label: 'Codex' }
+  ]
+    .filter((p) => p.usd > 0.005)
+    .sort((a, b) => b.usd - a.usd)
+    .slice(0, 2)
+  for (const p of spent) {
+    const n = Math.min(4, Math.max(1, Math.round((p.usd / Math.max(0.01, month)) * 4)))
+    attack(
+      new Array(n).fill(p.k),
+      p.name,
+      usd(p.usd),
+      p.plan ? `${p.label}: ×${x(p.usd / p.plan)} il suo abbonamento in 30 giorni.` : `${p.label} a prezzi API in 30 giorni.`
+    )
+  }
 
   // weakness / resistance / retreat
   g.strokeStyle = 'rgba(0,0,0,.25)'
@@ -544,7 +554,7 @@ export async function drawCard(s: Snapshot): Promise<HTMLCanvasElement> {
     g.font = F(600, 16)
     g.fillText(label, cx, y)
     g.fillStyle = ink
-    g.font = F(800, 22)
+    g.font = F(700, 23)
     g.fillText(value, cx, y + 30)
   }
   tri(0, 'debolezza', 'limite 5 ore ×2')
