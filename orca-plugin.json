@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "orchina",
   "name": "Orchina",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Kawaii orca dials for your Claude, Codex and Cursor usage windows, your agent sessions and subagents in orbit, and what your subscription is worth at API prices.",
   "author": {
     "name": "Davide Ghiotto",
