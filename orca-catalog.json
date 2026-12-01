@@ -1,0 +1,95 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/schemas/plugins/orca-catalog.v2.schema.json",
+  "catalogVersion": 2,
+  "name": "Orchina",
+  "owner": "davide97g",
+  "plugins": [
+    {
+      "id": "davide97g.orchina",
+      "ownerId": 45457304,
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/davide97g/orchina.git",
+        "ref": "refs/tags/v1.0.1"
+      },
+      "description": "Kawaii orca dials for your Claude, Codex and Cursor usage windows, your agent sessions and subagents in orbit, and what your subscription is worth at API prices.",
+      "categories": [
+        "panels",
+        "commands"
+      ],
+      "releases": [
+        {
+          "version": "1.0.1",
+          "commit": "c62e7b8bfc737ed7170398d2b89a57ced56adb88",
+          "contentHash": "124a7b3e308e3dfb5271837bdab63743cc9089a3eec5d7c37aa4816bfb6cb2ca",
+          "execution": "trusted-worker",
+          "minimumOrca": "1.4.259",
+          "name": "Orchina",
+          "contributes": [
+            {
+              "kind": "panels",
+              "name": "Orchina"
+            },
+            {
+              "kind": "commands",
+              "name": "Orchina: Refresh"
+            },
+            {
+              "kind": "events",
+              "name": "agent.status.changed"
+            },
+            {
+              "kind": "customEditors",
+              "name": "Orchina",
+              "detail": ".orchina"
+            },
+            {
+              "kind": "newFiles",
+              "name": "Orchina dashboard",
+              "detail": ".orchina"
+            },
+            {
+              "kind": "statusBarItems",
+              "name": "Orchina"
+            }
+          ],
+          "capabilities": [
+            "settings:own",
+            "workspace:read",
+            "agent:read",
+            "terminal:send",
+            "workspace:write",
+            "storage:own",
+            "notifications:show",
+            "workspace:create",
+            "agent:launch"
+          ],
+          "fileTypes": [
+            "orchina"
+          ],
+          "editorFileTypes": [
+            "orchina"
+          ],
+          "images": {
+            "icon": {
+              "path": "assets/pod-4.png",
+              "alt": "Orchina",
+              "sha256": "d0e97bfbf35676698753daeb09daadfaecd408981a5a1d3ac58bbfb023d94176",
+              "width": 160,
+              "height": 160
+            },
+            "screenshots": [
+              {
+                "path": "docs/dashboard.jpg",
+                "alt": "Kawaii orca dials for Claude, Codex and Cursor usage, agent sessions in orbit, and the Tokenmaxxing card with the subscription multiplier",
+                "sha256": "b3c4b01f7213a747399da37f13a2995e95c09f271379b72519863c47de3b7ce5",
+                "width": 1800,
+                "height": 1125
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
