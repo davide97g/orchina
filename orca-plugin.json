@@ -2,9 +2,21 @@
   "manifestVersion": 2,
   "id": "orchina",
   "name": "Orchina",
-  "version": "0.1.0",
-  "description": "Your Claude and Codex 5-hour and weekly windows as kawaii dials, the agents at work in orbit, and what your subscription is worth at API prices.",
+  "version": "1.0.0",
+  "description": "Kawaii orca dials for your Claude, Codex and Cursor usage windows, your agent sessions and subagents in orbit, and what your subscription is worth at API prices.",
+  "author": {
+    "name": "Davide Ghiotto"
+  },
   "license": "MIT",
+  "icon": "assets/pod-4.png",
+  "screenshots": [
+    {
+      "path": "docs/dashboard.jpg",
+      "caption": "Claude, Codex and Cursor windows, sessions and subagents in orbit, Tokenmaxxing",
+      "theme": "dark",
+      "alt": "Kawaii orca dials for Claude, Codex and Cursor usage, agent sessions in orbit, and the Tokenmaxxing card with the subscription multiplier"
+    }
+  ],
   "engines": {
     "orca": ">=1.4.259"
   },
@@ -68,7 +80,7 @@
         "title": "Claude: monthly subscription price (USD)",
         "description": "What you pay for Claude each month. Used for the multiplier (API cost / subscription).",
         "type": "number",
-        "default": 150,
+        "default": 0,
         "minimum": 0
       },
       {
@@ -76,7 +88,7 @@
         "title": "Codex: monthly subscription price (USD)",
         "description": "What you pay for ChatGPT/Codex each month.",
         "type": "number",
-        "default": 30,
+        "default": 0,
         "minimum": 0
       },
       {
