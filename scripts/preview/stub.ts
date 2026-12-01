@@ -2,7 +2,7 @@
 const snap = await (await fetch('./snapshot.json')).json()
 ;(globalThis as any).orca = {
   plugin: {
-    request: async () => snap,
+    request: async (name: string) => (name === 'orchina.projects' ? [{ id: 'p1', name: 'contexto' }, { id: 'p2', name: 'pixelish' }] : snap),
     on: () => ({ dispose() {} })
   }
 }

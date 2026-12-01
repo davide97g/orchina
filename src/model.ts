@@ -12,7 +12,10 @@ export interface FleetAgent {
   avatar: number // 0..5, one of the crew critters
   stale: boolean // idle (or stuck) for longer than the stale threshold
   closable: boolean
-  focusable: boolean // has a terminal Orca can show // Orchina can end it: Claude or Codex, not waiting on a permission prompt
+  focusable: boolean // has a terminal Orca can show
+  sessionId: string | null
+  usd: number | null // API-equivalent cost of this session so far
+  ctxPct: number | null // 0..1 of the context window at the last turn // Orchina can end it: Claude or Codex, not waiting on a permission prompt
 }
 
 export interface Money {
@@ -35,11 +38,28 @@ export interface CostView {
   unknownModels: string[]
 }
 
+export interface ReserveTask {
+  id: string
+  title: string
+  prompt: string
+  projectId: string
+  projectName: string
+  agent: 'claude' | 'codex'
+  createdAt: number
+}
+
+export interface Insights {
+  projects7: { name: string; usd: number }[]
+  projects30: { name: string; usd: number }[]
+  heat: number[][] // [weekday 0=Mon][hour] usd over 30 days
+}
+
 export interface Plans {
   claudeUsd: number
   codexUsd: number
   billingDay: number
   staleHours: number
+  alerts: boolean
 }
 
 export interface Snapshot {
@@ -49,6 +69,8 @@ export interface Snapshot {
   cost: CostView
   plans: Plans
   fleet: FleetAgent[]
+  insights: Insights | null
+  reserve: ReserveTask[]
 }
 
 export type VerdictWord = 'SPINGI' | 'IN RITMO' | 'RALLENTA' | 'FERMO' | '—'

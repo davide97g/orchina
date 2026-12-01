@@ -96,6 +96,13 @@
         "default": 2,
         "minimum": 0.5,
         "maximum": 168
+      },
+      {
+        "key": "alerts",
+        "title": "Avvisi \"usa o perdi\"",
+        "description": "Notifica quando una finestra da 5 ore sta per resettarsi con molto margine, quando stai per finire i token prima del reset e quando un credito reset di Codex sta per scadere.",
+        "type": "boolean",
+        "default": true
       }
     ]
   },
@@ -114,6 +121,18 @@
     },
     {
       "kind": "workspace:write"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "notifications:show"
+    },
+    {
+      "kind": "workspace:create"
+    },
+    {
+      "kind": "agent:launch"
     }
   ]
 }

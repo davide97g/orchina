@@ -3,6 +3,7 @@
 import '../src/protocol'
 import { clock, duration, ratio, usd, verdict, type FleetAgent, type Snapshot, type Verdict } from '../src/model'
 import type { Window } from '../src/limits'
+import { accordion, EXTRA_CSS, renderInsights, renderReserve, shareCard } from './extras'
 
 type Mode = 'big' | 'compact'
 type Prov = 'claude' | 'codex'
@@ -55,7 +56,7 @@ body { background: var(--orca-background); color: var(--orca-foreground); font-f
 .prov img { width: 18px; height: 18px; border-radius: 50%; padding: 2px; }
 .brandmini.claude { background: #f4ede4; }
 .brandmini.codex { background: #ffffff; }
-.est { font-size: 12px; color: var(--orca-muted-foreground); text-align: center; }
+.est { font-size: 12px; color: var(--orca-muted-foreground); justify-self: stretch; text-align: left; }
 .est b { color: var(--orca-foreground); font-weight: 700; }
 .compact .est { font-size: 10.5px; line-height: 1.3; }
 .fhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
@@ -79,8 +80,8 @@ body { background: var(--orca-background); color: var(--orca-foreground); font-f
 .compact .pct { font-size: 22px; }
 .word { font-size: 18px; font-weight: 800; letter-spacing: .02em; }
 .compact .word { font-size: 12px; }
-.sub { color: var(--orca-muted-foreground); text-align: center; }
-.week { font-size: 12px; color: var(--orca-muted-foreground); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; align-items: center; }
+.sub { color: var(--orca-muted-foreground); justify-self: stretch; text-align: left; }
+.week { font-size: 12px; color: var(--orca-muted-foreground); justify-self: stretch; display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 4px 8px; align-items: center; }
 .pill { border-radius: 999px; padding: 1px 8px; font-weight: 700; font-size: 11px; }
 .prov { display: flex; align-items: center; gap: 8px; font-weight: 700; }
 .dot { width: 9px; height: 9px; border-radius: 50%; }
@@ -139,7 +140,12 @@ body { background: var(--orca-background); color: var(--orca-foreground); font-f
 .mini { font: inherit; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 9px; border: 1px solid var(--orca-border); background: transparent; color: var(--orca-foreground); cursor: pointer; white-space: nowrap; }
 .mini.danger { border-color: #ff6b6b; background: #ff6b6b; color: #fff; }
 .mini:disabled { opacity: .5; cursor: default; }
-.agent .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent .nm { display: grid; min-width: 0; }
+.agent .nm > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent .meta { font-size: 11px; color: var(--orca-muted-foreground); font-variant-numeric: tabular-nums; }
+.agent .meta.ctx-amber { color: #f5b941; }
+.agent .meta.ctx-red { color: #ff6b6b; }
+.accsub { font-size: 15px; font-weight: 800; }
 .st { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
 .warn { border: 1px dashed var(--orca-border); border-radius: 14px; padding: 10px 12px; color: var(--orca-muted-foreground); }
 h3 { margin: 0 0 8px; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--orca-muted-foreground); }
@@ -192,7 +198,7 @@ function target(w5: Window | null, w7: Window | null, now: number) {
 
 export function mount(root: HTMLElement, mode: Mode) {
   const style = document.createElement('style')
-  style.textContent = CSS
+  style.textContent = CSS + EXTRA_CSS
   document.head.append(style)
   const app = el('div', `ob ${mode}`)
   root.append(app)
@@ -241,31 +247,31 @@ export function mount(root: HTMLElement, mode: Mode) {
     return { prov, canvas, wrap, mascot, crew: new Map(), cur: zero, to: zero, t0: 0, v5: verdict(null, Date.now()) }
   })
 
-  // "Quanto vale" folds: closed it shows only the 30-day value and the multiplier.
-  const moneyCard = el('div', 'card acc')
-  const moneyHead = el('button', 'acchead')
-  moneyHead.type = 'button'
-  const money = el('div', 'money')
-  moneyCard.append(moneyHead, money)
-  const OPEN_KEY = `orchina.money.open.${mode}`
-  let moneyOpen = mode === 'big'
-  try {
-    const v = localStorage.getItem(OPEN_KEY)
-    if (v != null) moneyOpen = v === '1'
-  } catch {}
-  const setOpen = (open: boolean) => {
-    moneyOpen = open
-    money.hidden = !open
-    moneyCard.classList.toggle('open', open)
-    moneyHead.setAttribute('aria-expanded', String(open))
-    try {
-      localStorage.setItem(OPEN_KEY, open ? '1' : '0')
-    } catch {}
+  // Tokenmaxxing folds: closed it shows only the 30-day value and the multiplier.
+  const moneyAcc = accordion('money', mode, 'money', mode === 'big')
+  const moneyCard = moneyAcc.card
+  const money = moneyAcc.body
+  const insAcc = accordion('insights', mode, 'ins', mode === 'big')
+  const range: { v: 7 | 30 } = { v: 7 }
+  const reserveCard = el('div', 'card res-card')
+  const rerenderInsights = (): void => {
+    if (snap) renderInsights(insAcc, snap, range, rerenderInsights)
   }
-  moneyHead.addEventListener('click', () => setOpen(!moneyOpen))
-  setOpen(moneyOpen)
+  let projects: { id: string; name: string }[] | null = null
+  let projectsLoading = false
+  const loadProjects = () => {
+    if (projectsLoading) return
+    projectsLoading = true
+    orca.plugin
+      .request('orchina.projects', undefined, { timeoutMs: 20_000 })
+      .then((p) => {
+        projects = p
+        if (snap) renderReserve(reserveCard, snap, mode, projects, loadProjects)
+      })
+      .catch(() => (projectsLoading = false))
+  }
   const fleetCard = el('div', 'card')
-  app.append(head, dials, moneyCard, fleetCard)
+  app.append(head, dials, moneyCard, fleetCard, reserveCard, insAcc.card)
 
   let snap: Snapshot | null = null
 
@@ -277,16 +283,12 @@ export function mount(root: HTMLElement, mode: Mode) {
     const month = c.last30.claude + c.last30.codex
     const plan = s.plans.claudeUsd + s.plans.codexUsd
     const r = ratio(month, plan)
-    moneyHead.replaceChildren()
-    const ht = el('span', 'acctitle', 'Tokenmaxxing')
-    const hv = el('span', 'accval')
+    const hv: Node[] = []
     if (c.ready) {
-      hv.append(el('b', '', usd(month)))
-      if (r) hv.append(el('span', 'accx', r))
-    } else hv.append(el('span', 'muted', '…'))
-    const chev = el('span', 'chev')
-    chev.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>'
-    moneyHead.append(ht, hv, chev)
+      hv.push(el('b', '', usd(month)))
+      if (r) hv.push(el('span', 'accx', r))
+    } else hv.push(el('span', 'muted', '…'))
+    moneyAcc.setHead('Tokenmaxxing', hv)
     if (!c.ready) {
       hero.append(el('div', 'big', '…'), el('div', 'line muted', 'Leggo le trascrizioni di Claude Code e Codex (la prima volta ci vuole circa mezzo minuto).'))
     } else {
@@ -305,6 +307,24 @@ export function mount(root: HTMLElement, mode: Mode) {
       const split = el('div', 'muted')
       split.textContent = `Claude ${usd(c.last30.claude)}${s.plans.claudeUsd ? ` (${ratio(c.last30.claude, s.plans.claudeUsd)})` : ''} · Codex ${usd(c.last30.codex)}${s.plans.codexUsd ? ` (${ratio(c.last30.codex, s.plans.codexUsd)})` : ''}`
       hero.append(split)
+      const share = el('button', 'btn share', 'Salva la card PNG')
+      share.type = 'button'
+      share.title = 'Un’immagine 1080×1350 con il moltiplicatore e le orche, per i social'
+      share.addEventListener('click', async () => {
+        share.disabled = true
+        share.textContent = 'Preparo…'
+        try {
+          share.textContent = await shareCard(s)
+        } catch (e) {
+          share.textContent = 'Errore'
+          share.title = String((e as Error)?.message ?? e)
+        }
+        setTimeout(() => {
+          share.disabled = false
+          share.textContent = 'Salva la card PNG'
+        }, 2500)
+      })
+      hero.append(share)
       if (!plan) hero.append(el('div', 'warn', 'Imposta il prezzo mensile di Claude e Codex in Impostazioni › Plugin › Orchina per vedere il moltiplicatore.'))
     }
     const side = el('div', 'rows')
@@ -459,7 +479,17 @@ export function mount(root: HTMLElement, mode: Mode) {
         })
         acts.append(btn)
       }
-      row.append(dot, el('span', 'nm', `${a.name}${a.provider !== 'other' ? ` · ${LABEL[a.provider]}` : ''}`), acts)
+      const nm = el('span', 'nm')
+      nm.append(el('span', '', `${a.name}${a.provider !== 'other' ? ` · ${LABEL[a.provider]}` : ''}`))
+      const meta: string[] = []
+      if (a.usd != null) meta.push(usd(a.usd))
+      if (a.ctxPct != null) meta.push(`contesto ${Math.round(a.ctxPct * 100)}%`)
+      if (meta.length) {
+        const m = el('span', 'meta', meta.join(' · '))
+        if (a.ctxPct != null && a.ctxPct >= 0.8) m.classList.add(a.ctxPct >= 0.92 ? 'ctx-red' : 'ctx-amber')
+        nm.append(m)
+      }
+      row.append(dot, nm, acts)
       list.append(row)
     }
     fleetCard.append(list)
@@ -526,6 +556,8 @@ export function mount(root: HTMLElement, mode: Mode) {
     }
     renderMoney(s)
     renderFleet(s)
+    renderReserve(reserveCard, s, mode, projects, loadProjects)
+    rerenderInsights()
   }
 
   function draw(d: DialState, now: number, dt: number) {

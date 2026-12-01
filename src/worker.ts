@@ -3,10 +3,10 @@
 // API-equivalent cost, and the agents at work, then posts one snapshot to every open view.
 import type { OrcaWorkerApi } from 'orca/worker'
 import './protocol'
-import { daily, newState, restore, scan, serialize, sumBetween, type CostState } from './cost'
+import { daily, heatmap, newState, projectRanking, restore, scan, serialize, sumBetween, type CostState } from './cost'
 import { loadCache, saveCache } from './cache'
 import { readLimits, type Limits } from './limits'
-import { ratio, usd, verdict, type AgentState, type FleetAgent, type Plans, type Snapshot } from './model'
+import { clock, duration, ratio, usd, verdict, type AgentState, type FleetAgent, type Plans, type ReserveTask, type Snapshot } from './model'
 
 const DAY = 86_400_000
 const TICK = 60_000
@@ -41,7 +41,9 @@ export default function activate(orca: OrcaWorkerApi): void {
   let limits: Limits | null = null
   let limitsError: string | null = null
   let fleet: FleetAgent[] = []
-  let plans: Plans = { claudeUsd: 0, codexUsd: 0, billingDay: 1, staleHours: 2 }
+  let plans: Plans = { claudeUsd: 0, codexUsd: 0, billingDay: 1, staleHours: 2, alerts: true }
+  let reserve: ReserveTask[] = []
+  const fired = new Set<string>()
   let last: Snapshot | null = null
   let busy: Promise<Snapshot> | null = null
 
@@ -52,7 +54,8 @@ export default function activate(orca: OrcaWorkerApi): void {
         claudeUsd: num(s.claudePlanUsd, 0),
         codexUsd: num(s.codexPlanUsd, 0),
         billingDay: num(s.billingDay, 1),
-        staleHours: num(s.staleHours, 2)
+        staleHours: num(s.staleHours, 2),
+        alerts: s.alerts !== false
       }
     } catch (e) {
       orca.log(`settings: ${String(e)}`)
@@ -88,7 +91,10 @@ export default function activate(orca: OrcaWorkerApi): void {
             avatar: hash(key) % 6,
             stale,
             closable: stale && !!a.terminalId && provider !== 'other',
-            focusable: !!a.terminalId
+            focusable: !!a.terminalId,
+            sessionId: a.sessionId ?? null,
+            usd: null,
+            ctxPct: null
           })
         }
       }
@@ -137,6 +143,14 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
   }
 
+  function withCost(list: FleetAgent[]): FleetAgent[] {
+    return list.map((a) => {
+      const st = a.sessionId ? cost.sessions.get(a.sessionId) : undefined
+      if (!st) return a
+      return { ...a, usd: st.usd, ctxPct: st.ctxWindow ? Math.min(1, st.ctx / st.ctxWindow) : null }
+    })
+  }
+
   function snapshot(): Snapshot {
     const now = Date.now()
     const [cycleStart, cycleEnd] = cycleBounds(plans.billingDay)
@@ -148,7 +162,11 @@ export default function activate(orca: OrcaWorkerApi): void {
       limits,
       limitsError,
       plans,
-      fleet,
+      fleet: withCost(fleet),
+      reserve,
+      insights: costReady
+        ? { projects7: projectRanking(cost, 7, now).slice(0, 8), projects30: projectRanking(cost, 30, now).slice(0, 8), heat: heatmap(cost, 30, now) }
+        : null,
       cost: {
         scanning,
         ready: costReady,
@@ -201,6 +219,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       last = snapshot()
       orca.panels.post('orchina.snapshot', last)
       void updateStatusBar(last)
+      checkAlerts(last)
       return last
     })().finally(() => {
       busy = null
@@ -215,7 +234,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       fleetTimer = null
       await readFleet()
       if (last) {
-        last = { ...last, fleet, now: Date.now() }
+        last = { ...last, fleet: withCost(fleet), now: Date.now() }
         orca.panels.post('orchina.snapshot', last)
       }
     }, 800)
@@ -279,8 +298,8 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   function afterClose(keys: string[]) {
     fleet = fleet.filter((x) => !keys.includes(x.key))
-    if (last) orca.panels.post('orchina.snapshot', (last = { ...last, fleet, now: Date.now() }))
-    setTimeout(() => void readFleet().then(() => last && orca.panels.post('orchina.snapshot', (last = { ...last, fleet, now: Date.now() }))), 2000)
+    if (last) orca.panels.post('orchina.snapshot', (last = { ...last, fleet: withCost(fleet), now: Date.now() }))
+    setTimeout(() => void readFleet().then(() => last && orca.panels.post('orchina.snapshot', (last = { ...last, fleet: withCost(fleet), now: Date.now() }))), 2000)
   }
 
   orca.panels.handle('orchina.close', async ({ key }) => {
@@ -313,12 +332,95 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
   })
 
+  // ---- "use it or lose it" alerts, each at most once per window / credit
+  async function loadFired() {
+    try {
+      const v = await orca.storage.get('alerts.fired')
+      if (Array.isArray(v)) for (const k of v) if (typeof k === 'string') fired.add(k)
+    } catch {}
+  }
+  async function notify(key: string, title: string, body: string) {
+    if (fired.has(key)) return
+    fired.add(key)
+    try {
+      await orca.storage.set('alerts.fired', [...fired].slice(-60))
+      await orca.host.call('notifications.show', { title, body })
+    } catch (e) {
+      orca.log(`notify: ${String(e)}`)
+    }
+  }
+  function checkAlerts(s: Snapshot) {
+    if (!s.plans.alerts || !s.limits) return
+    for (const prov of ['claude', 'codex'] as const) {
+      const w = s.limits[prov]?.session
+      if (!w) continue
+      const v = verdict(w, s.now)
+      const left = w.resetsAt - s.now
+      const name = prov === 'claude' ? 'Claude' : 'Codex'
+      const inReserve = reserve.filter((t) => t.agent === prov).length
+      if (v.word === 'SPINGI' && left > 0 && left <= 45 * 60_000 && w.usedPercent <= 60) {
+        void notify(`waste:${prov}:${w.resetsAt}`, `${name}: usa o perdi`, `Ti resta il ${Math.round(100 - w.usedPercent)}% della finestra da 5 ore e il reset è alle ${clock(w.resetsAt)}.${inReserve ? ` Hai ${inReserve} lavori in Riserva.` : ''}`)
+      }
+      if (v.word === 'RALLENTA' && v.wallAt && v.wallAt - s.now <= 60 * 60_000 && w.resetsAt - v.wallAt > 10 * 60_000) {
+        void notify(`wall:${prov}:${w.resetsAt}`, `${name}: stai per finire i token`, `A questo ritmo la finestra da 5 ore finisce alle ${clock(v.wallAt)}, il reset è alle ${clock(w.resetsAt)}.`)
+      }
+    }
+    const rc = s.limits.codex?.resetCredits
+    if (rc?.available && rc.nextExpiresAt && rc.nextExpiresAt - s.now <= 3 * 3_600_000 && rc.nextExpiresAt > s.now) {
+      void notify(`credit:${rc.nextExpiresAt}`, 'Codex: un credito reset scade', `Scade tra ${duration(rc.nextExpiresAt - s.now)}: se la finestra è piena, usalo prima.`)
+    }
+  }
+
+  // ---- Riserva: work to start when a window would otherwise go to waste
+  async function loadReserve() {
+    try {
+      const v = await orca.storage.get('reserve')
+      if (Array.isArray(v)) reserve = v as unknown as ReserveTask[]
+    } catch {}
+  }
+  async function saveReserve() {
+    await orca.storage.set('reserve', reserve as unknown as import('orca/worker').JsonValue)
+    if (last) orca.panels.post('orchina.snapshot', (last = { ...last, reserve, now: Date.now() }))
+  }
+  orca.panels.handle('orchina.projects', async () => {
+    const { projects } = await orca.host.call('project.list', {})
+    return projects.filter((p) => p.kind === 'git' && !p.hidden).map((p) => ({ id: p.id, name: p.name }))
+  })
+  orca.panels.handle('orchina.reserve.add', async ({ title, prompt, projectId, agent }) => {
+    const { projects } = await orca.host.call('project.list', {})
+    const p = projects.find((x) => x.id === projectId)
+    if (!p || !prompt.trim()) return { ok: false }
+    reserve = [...reserve, { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, title: title.trim() || prompt.trim().slice(0, 60), prompt: prompt.trim(), projectId, projectName: p.name, agent, createdAt: Date.now() }]
+    await saveReserve()
+    return { ok: true }
+  })
+  orca.panels.handle('orchina.reserve.remove', async ({ id }) => {
+    reserve = reserve.filter((t) => t.id !== id)
+    await saveReserve()
+    return { ok: true }
+  })
+  orca.panels.handle('orchina.reserve.launch', async ({ id }) => {
+    const t = reserve.find((x) => x.id === id)
+    if (!t) return { ok: false, reason: 'Lavoro non trovato' }
+    const slug = t.title.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'riserva'
+    try {
+      await orca.host.call('workspace.create', { projectId: t.projectId, name: `riserva-${slug}`, agent: t.agent, prompt: t.prompt })
+    } catch (e) {
+      orca.log(`reserve launch: ${String(e)}`)
+      return { ok: false, reason: 'Orca non ha creato il worktree' }
+    }
+    reserve = reserve.filter((x) => x.id !== id)
+    await saveReserve()
+    setTimeout(() => void refresh(), 3000)
+    return { ok: true }
+  })
+
   orca.commands.register('orchina.refresh', async () => {
     const s = await refresh()
     const total = s.cost.cycle.claude + s.cost.cycle.codex
     return `Orchina: ${usd(total)} a prezzi API in questo ciclo`
   })
 
-  void refresh()
+  void Promise.all([loadReserve(), loadFired()]).then(() => refresh())
   setInterval(() => void refresh(), TICK)
 }

@@ -14,6 +14,12 @@ declare module 'orca' {
     'orchina.closeStale': { output: { closed: number; failed: number } }
     /** Shows the session's terminal in Orca. */
     'orchina.focus': { input: { key: string }; output: { focused: boolean } }
+    /** Git projects the Riserva can launch into. */
+    'orchina.projects': { output: { id: string; name: string }[] }
+    'orchina.reserve.add': { input: { title: string; prompt: string; projectId: string; agent: 'claude' | 'codex' }; output: { ok: boolean } }
+    'orchina.reserve.remove': { input: { id: string }; output: { ok: boolean } }
+    /** Creates a worktree in the task's project and starts its agent with the prompt. */
+    'orchina.reserve.launch': { input: { id: string }; output: { ok: boolean; reason?: string } }
   }
   interface PluginPanelEvents {
     /** Posted to every open view after each refresh. */

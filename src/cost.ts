@@ -18,6 +18,20 @@ interface FileState {
   offset: number
   model: string | null
   prev: { input: number; cached: number; write: number; output: number } | null
+  session?: string | null // Codex: from the file name
+  project?: string | null // Codex: from turn_context.cwd
+}
+
+/** One agent session (Claude Code sessionId, Codex thread id). */
+export interface SessionStat {
+  provider: Provider
+  usd: number
+  tokens: number
+  ctx: number // tokens in the context at the last turn
+  ctxWindow: number
+  model: string | null
+  project: string | null
+  last: number // ms of the last turn
 }
 
 export interface CostState {
@@ -25,11 +39,46 @@ export interface CostState {
   hours: Map<string, Bucket>
   seen: Set<string>
   unknownModels: Set<string>
+  sessions: Map<string, SessionStat>
+  projects: Map<string, Map<string, number>> // project -> local day -> usd
 }
 
 export function newState(): CostState {
-  return { files: new Map(), hours: new Map(), seen: new Set(), unknownModels: new Set() }
+  return { files: new Map(), hours: new Map(), seen: new Set(), unknownModels: new Set(), sessions: new Map(), projects: new Map() }
 }
+
+export const dayKey = (ms: number) => {
+  const d = new Date(ms)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function claudeWindow(model: string): number {
+  return model.includes('haiku-4') ? 200_000 : 1_000_000
+}
+
+function track(state: CostState, ms: number, provider: Provider, usd: number, tokens: number, session: string | null, project: string | null, model: string | null, ctx: number | null, ctxWindow: number | null) {
+  if (!Number.isFinite(ms)) return
+  if (project) {
+    let days = state.projects.get(project)
+    if (!days) state.projects.set(project, (days = new Map()))
+    const k = dayKey(ms)
+    days.set(k, (days.get(k) ?? 0) + usd)
+  }
+  if (!session) return
+  let st = state.sessions.get(session)
+  if (!st) state.sessions.set(session, (st = { provider, usd: 0, tokens: 0, ctx: 0, ctxWindow: 0, model: null, project: null, last: 0 }))
+  st.usd += usd
+  st.tokens += tokens
+  if (model) st.model = model
+  if (project) st.project = project
+  if (ms >= st.last) {
+    st.last = ms
+    if (ctx != null) st.ctx = ctx
+    if (ctxWindow) st.ctxWindow = ctxWindow
+  }
+}
+
+const projectOf = (cwd: unknown) => (typeof cwd === 'string' && cwd ? path.basename(cwd) : null)
 
 const hourKey = (ms: number) => new Date(ms).toISOString().slice(0, 13)
 
@@ -76,7 +125,12 @@ function claudeLine(state: CostState, line: string) {
   const { price, known } = priceFor(m.model, 'claude')
   if (!known) state.unknownModels.add(m.model)
   const tokens = usage.input + usage.output + usage.cacheRead + usage.cacheWrite5m + usage.cacheWrite1h
-  add(state, Date.parse(d.timestamp), 'claude', costOf(usage, price, u.speed === 'fast'), tokens)
+  const ms = Date.parse(d.timestamp)
+  const usd = costOf(usage, price, u.speed === 'fast')
+  add(state, ms, 'claude', usd, tokens)
+  // Subagent lines carry the parent's sessionId: their cost counts, their context does not.
+  const ctx = d.isSidechain ? null : usage.input + usage.cacheRead + usage.cacheWrite5m + usage.cacheWrite1h
+  track(state, ms, 'claude', usd, tokens, typeof d.sessionId === 'string' ? d.sessionId : null, projectOf(d.cwd), m.model, ctx, d.isSidechain ? null : claudeWindow(m.model))
 }
 
 function codexLine(state: CostState, f: FileState, line: string) {
@@ -84,6 +138,8 @@ function codexLine(state: CostState, f: FileState, line: string) {
     try {
       const d = JSON.parse(line)
       if (typeof d?.payload?.model === 'string') f.model = d.payload.model
+      const pj = projectOf(d?.payload?.cwd)
+      if (pj) f.project = pj
     } catch {}
     return
   }
@@ -115,7 +171,12 @@ function codexLine(state: CostState, f: FileState, line: string) {
   }
   const { price, known } = priceFor(f.model, 'codex')
   if (!known && f.model) state.unknownModels.add(f.model)
-  add(state, Date.parse(d.timestamp), 'codex', costOf(usage, price), delta.input + delta.output)
+  const ms = Date.parse(d.timestamp)
+  const usd = costOf(usage, price)
+  add(state, ms, 'codex', usd, delta.input + delta.output)
+  const info = d.payload.info
+  const lastIn = n(info?.last_token_usage?.input_tokens)
+  track(state, ms, 'codex', usd, delta.input + delta.output, f.session ?? null, f.project ?? null, f.model, lastIn || null, n(info?.model_context_window) || null)
 }
 
 async function readFrom(file: string, start: number, end: number, onLine: (l: string) => void): Promise<number> {
@@ -191,7 +252,7 @@ export async function scan(state: CostState, opts: ScanOptions): Promise<{ files
     }
     if (st.mtimeMs < opts.sinceMs) continue
     let f = state.files.get(file)
-    if (!f) state.files.set(file, (f = { provider, offset: 0, model: null, prev: null }))
+    if (!f) state.files.set(file, (f = { provider, offset: 0, model: null, prev: null, session: provider === 'codex' ? (/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/.exec(file)?.[1] ?? null) : null }))
     if (st.size < f.offset) Object.assign(f, { offset: 0, model: null, prev: null })
     if (st.size === f.offset) continue
     const fs = f
@@ -241,7 +302,7 @@ export function daily(state: CostState, days: number): { day: string; claude: nu
 
 // ---- persistence: the worker restarts on every dev save and on each approval; the cache lets
 // it pick up where it stopped instead of re-reading weeks of transcripts.
-const CACHE_VERSION = 1
+const CACHE_VERSION = 2
 
 export function serialize(state: CostState, keepSinceMs: number): string {
   const lo = hourKey(keepSinceMs)
@@ -250,7 +311,9 @@ export function serialize(state: CostState, keepSinceMs: number): string {
     files: [...state.files],
     hours: [...state.hours].filter(([k]) => k >= lo),
     seen: [...state.seen],
-    unknownModels: [...state.unknownModels]
+    unknownModels: [...state.unknownModels],
+    sessions: [...state.sessions].filter(([, v]) => v.last >= keepSinceMs),
+    projects: [...state.projects].map(([k, days]) => [k, [...days].filter(([d]) => d >= dayKey(keepSinceMs))])
   })
 }
 
@@ -262,9 +325,35 @@ export function restore(json: string): CostState | null {
       files: new Map(d.files),
       hours: new Map(d.hours),
       seen: new Set(d.seen),
-      unknownModels: new Set(d.unknownModels)
+      unknownModels: new Set(d.unknownModels),
+      sessions: new Map(d.sessions),
+      projects: new Map((d.projects as [string, [string, number][]][]).map(([k, days]) => [k, new Map(days)]))
     }
   } catch {
     return null
   }
+}
+
+/** Projects by API-equivalent cost over the last `days` local days, most expensive first. */
+export function projectRanking(state: CostState, days: number, now = Date.now()): { name: string; usd: number }[] {
+  const lo = dayKey(now - (days - 1) * 86_400_000)
+  const out: { name: string; usd: number }[] = []
+  for (const [name, m] of state.projects) {
+    let usd = 0
+    for (const [d, v] of m) if (d >= lo) usd += v
+    if (usd > 0.005) out.push({ name, usd })
+  }
+  return out.sort((a, b) => b.usd - a.usd)
+}
+
+/** API-equivalent cost by local weekday (0 = Monday) and hour over the last `days` days. */
+export function heatmap(state: CostState, days: number, now = Date.now()): number[][] {
+  const grid = Array.from({ length: 7 }, () => new Array<number>(24).fill(0))
+  const lo = hourKey(now - days * 86_400_000)
+  for (const [k, b] of state.hours) {
+    if (k < lo) continue
+    const d = new Date(k + ':00:00Z')
+    grid[(d.getDay() + 6) % 7][d.getHours()] += b.claude + b.codex
+  }
+  return grid
 }
