@@ -10,7 +10,4 @@ cp site/index.html site/demo.html site-dist/
 cp -R assets site-dist/assets
 cp docs/card.jpg site-dist/img/card.jpg
 cp docs/dashboard.jpg site-dist/img/og.jpg
-cp docs/promo-poster.jpg site-dist/img/promo-poster.jpg
-# the intro video is rendered from video/ (npx remotion render), not kept in git
-if [ -f video/out/orchina-promo-v1.mp4 ]; then cp video/out/orchina-promo-v1.mp4 site-dist/promo.mp4; else echo "warning: video/out/orchina-promo-v1.mp4 missing"; fi
 echo "site-dist: $(du -sh site-dist | cut -f1)"
